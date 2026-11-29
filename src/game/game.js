@@ -532,7 +532,8 @@ export class Game {
         this.effects.exhaust(outlet, Math.abs(t.input.throttle));
       }
     }
-    for (let i = this.flying.length - 1; i >= 0; i--) { const f = this.flying[i]; f.t += dt; if (f.rest) continue; f.v.y -= 9.81 * dt; f.obj.position.addScaledVector(f.v, dt); f.obj.rotation.x += f.w.x * dt; f.obj.rotation.z += f.w.z * dt;
+    let movingDebris = this.effects.debris.length > 0;
+    for (let i = this.flying.length - 1; i >= 0; i--) { const f = this.flying[i]; f.t += dt; if (f.rest) continue; movingDebris = true; f.v.y -= 9.81 * dt; f.obj.position.addScaledVector(f.v, dt); f.obj.rotation.x += f.w.x * dt; f.obj.rotation.z += f.w.z * dt;
       const gy = this.world.terrain.height(f.obj.position.x, f.obj.position.z); if (f.obj.position.y < gy && f.v.y < 0) { f.obj.position.y = gy; f.rest = true; } }
     this.updateCapture(dt); this.checkEnd();
     this.assist.preCamera(dt);
@@ -548,16 +549,18 @@ export class Game {
     }
     this.armorView.update();
     // player bush ghosting
-    const pb = this.player.alive ? this.player.inBush : null; this.world.veg.setPlayerBush(pb && !this.cam.sniper ? pb : pb);
+    const pb = this.player.alive ? this.player.inBush : null;
+    if (this.world.veg.setPlayerBush(pb)) this.world.invalidateShadows();
     this.world.update(dt, this.time, this.camera.position);
     this.effects.update(dt, (x, z) => this.world.terrain.height(x, z), this.camera);
+    if (movingDebris || this.effects.debris.length) this.world.invalidateShadows();
     this.audio.setListener(this.camera.position,this.camera.getWorldDirection(new THREE.Vector3()));
     if (this.player.alive && !this.ended) this.audio.engine(Math.abs(this.player.input.throttle), this.player.speed); else this.audio.stopEngine();
     this.hud.update(dt, this.camera);
   }
   render() {
     this.frameRequested = false;
-    this.world.updateShadowCenter(this.cam.follow.pos, this.time, this.tanks);
+    this.world.updateShadowCenter(this.cam.follow.pos, this.tanks);
     if (this.post) this.post.render(); else this.renderer.render(this.scene, this.camera);
     if (this.outline && !this.camOverride) this.outline.render(this.assist.outlineTarget(), this.camera);
   }

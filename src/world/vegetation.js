@@ -152,7 +152,7 @@ const TYPES = {
 export class Vegetation {
   constructor(scene, mb, quality = 'high') {
     this.scene = scene; this.group = new THREE.Group(); this.group.name = 'vegetation'; scene.add(this.group);
-    this.chunkSize = 175; this.lodDist = quality === 'low' ? 160 : quality === 'medium' ? 210 : 260; this.half = mb.t.half;
+    this.chunkSize = 175; this.lodDist = quality === 'low' ? 112 : quality === 'medium' ? 150 : 195; this.half = mb.t.half;
     const r = new RNG(mb.def.seed + 5);
     const barkTex = pbrTex('bark_brown_02', 'diff'); const barkN = pbrTex('bark_brown_02', 'nor');
     this.mats = {};
@@ -161,6 +161,7 @@ export class Vegetation {
       const stem = T.core !== undefined ? new THREE.MeshStandardMaterial({ map: leafTexture(k === 'dry' ? 'dry' : 'bush', true), color: 0xcfd8c8, roughness: 1 }) : new THREE.MeshStandardMaterial({ map: barkTex, normalMap: barkN, color: T.bark, roughness: 0.95 });
       this.mats[k] = [stem, leaf];
     }
+    this.shadowTextures = [...new Set(Object.values(this.mats).map((pair) => pair[1].map))].map((texture) => ({ texture, version: texture.version }));
     this.geos = {}; for (const k of Object.keys(TYPES)) this.geos[k] = [TYPES[k].geo(0, r), TYPES[k].geo(1, r)];
     this.rockMat = new THREE.MeshStandardMaterial({ map: pbrTex('aerial_rocks_02', 'diff'), normalMap: pbrTex('aerial_rocks_02', 'nor'), roughnessMap: pbrTex('aerial_rocks_02', 'arm'), aoMap: pbrTex('aerial_rocks_02', 'arm'), roughness: 1.0, color: mb.def.id === 'desert' ? 0xd2b48c : 0xaaa49a });
     this.rockGeos = [0, 1, 2, 3].map((v) => [rockGeo(v, 3), rockGeo(v, 1)]);
@@ -175,17 +176,20 @@ export class Vegetation {
     this.chunks = new Map(); this.falling = [];
     const add = (rec, type, mat) => {
       const cx = Math.floor((rec.x + this.half) / this.chunkSize), cz = Math.floor((rec.z + this.half) / this.chunkSize); const key = cx + ',' + cz;
-      if (!this.chunks.has(key)) this.chunks.set(key, { cx: (cx + 0.5) * this.chunkSize - this.half, cz: (cz + 0.5) * this.chunkSize - this.half, items: {} });
-      const ch = this.chunks.get(key); (ch.items[type] ||= []).push(rec); rec.chunk = ch; rec.type = type; rec.matrix = mat;
+      if (!this.chunks.has(key)) this.chunks.set(key, { items: {}, left: Infinity, right: -Infinity, front: Infinity, back: -Infinity });
+      const ch = this.chunks.get(key), extent = rec.r ?? 6 * rec.scale;
+      ch.left = Math.min(ch.left, rec.x - extent); ch.right = Math.max(ch.right, rec.x + extent);
+      ch.front = Math.min(ch.front, rec.z - extent); ch.back = Math.max(ch.back, rec.z + extent);
+      (ch.items[type] ||= []).push(rec); rec.chunk = ch; rec.type = type; rec.matrix = mat;
     };
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
     for (const t of this.trees) { e.set(0, t.rot, 0); q.setFromEuler(e); m4.compose(v.set(t.x, t.y - 0.3, t.z), q, s.set(t.scale, t.scale * (0.9 + (t.id % 7) * 0.03), t.scale)); add(t, t.type, m4.clone()); }
     for (const b of this.bushes) { e.set(0, (b.id * 2.39) % 6.28, 0); q.setFromEuler(e); m4.compose(v.set(b.x, b.y - 0.25, b.z), q, s.set(b.r, b.h, b.r * (0.85 + (b.id % 5) * 0.06))); add(b, b.type, m4.clone()); }
-    for (const [key, ch] of this.chunks) {
+    for (const ch of this.chunks.values()) {
       ch.meshes = {};
       for (const [type, list] of Object.entries(ch.items)) {
         const tc = new THREE.Color(); const pair = [0, 1].map((lod) => { const im = new THREE.InstancedMesh(this.geos[type][lod], this.mats[type], list.length); list.forEach((rec, i) => { im.setMatrixAt(i, rec.matrix); rec['idx'] = i; const h = ((rec.x * 0.731 + rec.z * 0.377) % 1 + 1) % 1, h2 = ((rec.x * 0.173 - rec.z * 0.911) % 1 + 1) % 1; tc.setRGB(0.84 + h * 0.26 + h2 * 0.06, 0.86 + h * 0.22, 0.82 + h2 * 0.2); im.setColorAt(i, tc); }); im.castShadow = lod === 0; im.receiveShadow = lod === 0; im.computeBoundingSphere(); this.group.add(im); return im; });
-        ch.meshes[type] = pair; void key;
+        ch.meshes[type] = pair;
       }
     }
     // Keep the rock draw count bounded while retaining detailed geometry
@@ -216,23 +220,46 @@ export class Vegetation {
     this.ghostBush = null;
     this.ghostMats = {};
   }
-  updateLOD(camPos) {
-    for (const ch of this.chunks.values()) {
-      const d = Math.hypot(ch.cx - camPos.x, ch.cz - camPos.z) - this.chunkSize * 0.7; const near = d < this.lodDist;
-      for (const pair of Object.values(ch.meshes)) { pair[0].visible = near; pair[1].visible = !near; }
+  updateLOD(camPos, magnification = 1) {
+    let changed = false;
+    for (const shadow of this.shadowTextures) {
+      if (shadow.texture.version === shadow.version) continue;
+      shadow.version = shadow.texture.version;
+      changed = true;
     }
-    this.updateRockLOD(camPos);
+    for (const ch of this.chunks.values()) {
+      const x = Math.max(ch.left - camPos.x, 0, camPos.x - ch.right);
+      const z = Math.max(ch.front - camPos.z, 0, camPos.z - ch.back);
+      const distance = this.lodDist * magnification + (ch.near ? 22 : 0);
+      const near = x * x + z * z < distance * distance;
+      if (ch.near === near) continue;
+      ch.near = near;
+      for (const pair of Object.values(ch.meshes)) { pair[0].visible = near; pair[1].visible = !near; }
+      changed = true;
+    }
+    return this.updateRockLOD(camPos, magnification) || changed;
   }
-  updateRockLOD(camera) {
+  updateRockLOD(camera, magnification = 1) {
     const dx = this.lastRockView.x - camera.x, dz = this.lastRockView.y - camera.z;
-    if (dx * dx + dz * dz < 12 * 12) return;
+    if (dx * dx + dz * dz < 12 * 12 && Math.abs(this.lastRockMagnification - magnification) < 0.12) return false;
     this.lastRockView.set(camera.x, camera.z);
-    for (const { list, meshes } of this.rockBatches) {
-      const count = [0, 0];
+    this.lastRockMagnification = magnification;
+    let changed = false;
+    for (const batch of this.rockBatches) {
+      const { list, meshes } = batch;
+      let dirty = !batch.ready;
       for (const rock of list) {
         const x = rock.x - camera.x, z = rock.z - camera.z;
-        const limit = this.rockDetailDistance + (rock.near ? 18 : 0);
-        rock.near = x * x + z * z < limit * limit;
+        const limit = this.rockDetailDistance * magnification + (rock.near ? 18 : 0);
+        const near = x * x + z * z < limit * limit;
+        dirty ||= rock.near !== near;
+        rock.near = near;
+      }
+      if (!dirty) continue;
+      batch.ready = true;
+      changed = true;
+      const count = [0, 0];
+      for (const rock of list) {
         const lod = rock.near ? 0 : 1;
         meshes[lod].setMatrixAt(count[lod], rock.matrix);
         meshes[lod].setColorAt(count[lod], rock.color);
@@ -246,6 +273,7 @@ export class Vegetation {
         mesh.instanceColor.needsUpdate = true;
       }
     }
+    return changed;
   }
   bushAt(x, z, pad = 0) {
     const l = this.bushGrid.query(x, z, 8); let best = null, bd = 1e9;
@@ -262,7 +290,7 @@ export class Vegetation {
     return n;
   }
   update(dt) {
-    if (!this.falling.length) return;
+    if (!dt || !this.falling.length) return false;
     const q = new THREE.Quaternion(), m = new THREE.Matrix4(), base = new THREE.Matrix4();
     for (let i = this.falling.length - 1; i >= 0; i--) {
       const t = this.falling[i]; t.fall = Math.min(1, t.fall + dt * (0.4 + t.fall * 2.2)); const ang = t.fall * t.fall * 1.45;
@@ -272,10 +300,11 @@ export class Vegetation {
       for (const im of t.chunk.meshes[t.type]) { im.setMatrixAt(t.idx, out); im.instanceMatrix.needsUpdate = true; }
       if (t.fall >= 1) this.falling.splice(i, 1);
     }
+    return true;
   }
   // hide the instance the player is inside and show a translucent copy
   setPlayerBush(b) {
-    if (this.playerBush === b) return;
+    if (this.playerBush === b) return false;
     const setScale = (rec, show) => { for (const im of rec.chunk.meshes[rec.type]) { if (show) im.setMatrixAt(rec.idx, rec.matrix); else im.setMatrixAt(rec.idx, new THREE.Matrix4().makeScale(0, 0, 0)); im.instanceMatrix.needsUpdate = true; } };
     if (this.playerBush) setScale(this.playerBush, true);
     if (this.ghostBush) { this.group.remove(this.ghostBush); this.ghostBush = null; }
@@ -285,5 +314,6 @@ export class Vegetation {
       if (!this.ghostMats[b.type]) this.ghostMats[b.type] = this.mats[b.type].map((m) => { const c = m.clone(); c.transparent = true; c.opacity = 0.28; c.depthWrite = false; c.alphaTest = 0.3; return c; });
       const mesh = new THREE.Mesh(this.geos[b.type][0], this.ghostMats[b.type]); mesh.matrixAutoUpdate = false; mesh.matrix.copy(b.matrix); this.group.add(mesh); this.ghostBush = mesh;
     }
+    return true;
   }
 }

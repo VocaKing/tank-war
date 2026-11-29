@@ -76,36 +76,50 @@ try {
     sun: new THREE.DirectionalLight(),
     sunDir: new THREE.Vector3(0.6, 0.7, 0.4).normalize(),
     terrain: { height: () => 0 },
-    shadowInterval: 1 / 30, shadowS: 88, shadowTexel: 176 / 3072,
-    shadowMotionLimit: 176 / 3072, shadowUpdatedAt: -Infinity,
+    shadowS: 88, shadowTexel: 176 / 3072, shadowMotionLimit: 176 / 3072,
     shadowFocus: new THREE.Vector3(), shadowVehiclePoses: new WeakMap(),
   });
-  const caster = { model: { root: new THREE.Group() }, spec: { dims: { L: 6, W: 3, gunLen: 4 } } };
+  const caster = {
+    model: Object.fromEntries(['root', 'body', 'turret', 'gun', 'barrel'].map(name => [name, new THREE.Group()])),
+    spec: { dims: { L: 6, W: 3, gunLen: 4 } }, alive: true,
+  };
   const focus = new THREE.Vector3();
   const { root } = caster.model;
   const shadow = world.sun.shadow;
-  const refresh = (time) => {
+  const refresh = () => {
     shadow.needsUpdate = false; // The renderer consumes this flag after drawing the map.
-    world.updateShadowCenter(focus, time, [caster]);
+    world.updateShadowCenter(focus, [caster]);
     return shadow.needsUpdate;
   };
 
-  assert.equal(refresh(0), true);
-  assert.equal(refresh(dt), false, 'a stationary caster uses the cached shadow');
-  for (const [index, speed] of [40, 45, 50].entries()) {
+  assert.equal(refresh(), true);
+  for (let frame = 0; frame < 120; frame++) assert.equal(refresh(), false, 'a stationary scene uses the cached shadow');
+  const lightPosition = world.sun.position.clone();
+  for (const speed of [40, 45, 50]) {
     root.position.x += speed / 3.6 * dt;
-    assert.equal(refresh((index + 1) * dt), true, 'a nearby moving tank updates the shadow in the current frame');
+    assert.equal(refresh(), true, 'a nearby moving tank updates the shadow in the current frame');
   }
+  assert.deepEqual(world.sun.position.toArray(), lightPosition.toArray(), 'moving casters reuse the same shadow camera');
   root.rotation.y += Math.PI / 4;
-  assert.equal(refresh(4 * dt), true, 'turning moves the hull silhouette');
+  assert.equal(refresh(), true, 'turning moves the hull silhouette');
+  caster.model.turret.rotation.y += 0.05;
+  assert.equal(refresh(), true, 'turret traverse invalidates the shadow while parked');
+  caster.model.gun.rotation.x += 0.05;
+  assert.equal(refresh(), true, 'gun elevation invalidates the shadow while parked');
+  caster.model.barrel.position.z -= 0.1;
+  assert.equal(refresh(), true, 'recoil invalidates the shadow while parked');
   root.visible = false;
-  assert.equal(refresh(5 * dt), true, 'hiding a vehicle clears its cached shadow');
-  assert.equal(refresh(6 * dt), false, 'a hidden vehicle does not force extra refreshes');
+  assert.equal(refresh(), true, 'hiding a vehicle clears its cached shadow');
+  assert.equal(refresh(), false, 'a hidden vehicle does not force extra refreshes');
   root.visible = true;
   root.position.x = 500;
-  assert.equal(refresh(8 * dt), true, 'the normal periodic refresh still runs');
   root.position.x += 1;
-  assert.equal(refresh(9 * dt), false, 'a vehicle outside the shadow map does not trigger an extra refresh');
+  assert.equal(refresh(), false, 'a vehicle outside the shadow map does not trigger an extra refresh');
+  focus.x = 20;
+  assert.equal(refresh(), true, 'the shadow camera follows significant camera travel');
+  world.invalidateShadows();
+  world.updateShadowCenter(focus, [caster]);
+  assert.equal(shadow.needsUpdate, true, 'a scene change requests one more shadow draw');
 
   console.log('Verified full roster, independent control-point capture and motion-aware vehicle shadows.');
 } finally {

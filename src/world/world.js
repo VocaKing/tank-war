@@ -36,14 +36,17 @@ function terrainMaterial(def, quality) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       uniform sampler2D tA, tB, tC, tD, nA, nB, nC, nD, aA, aB, aC, aD; uniform vec3 tintA, tintB; varying vec2 vTerrainLight; varying vec4 vRoad; varying vec4 vSplat; varying vec3 vWP; varying vec3 vWN; float tAO = 1.0;
       const int terrainDetail = TERRAIN_BIOME;
-      vec3 sampleL(sampler2D t, vec2 uv, float far) {
-        vec3 a = texture2D(t, uv).rgb;
-        #ifdef TERRAIN_LOW
-          return a;
-        #else
-          vec3 b = texture2D(t, uv * 0.173).rgb;
-          return mix(a, (a + b) * 0.5, far);
+      vec3 surfaceTex(sampler2D t, vec2 world, vec2 dx, vec2 dy, float scale) {
+        return textureGrad(t, world * scale, dx * scale, dy * scale).rgb;
+      }
+      vec3 sampleL(sampler2D t, vec2 world, vec2 dx, vec2 dy, float scale, float far) {
+        vec3 a = surfaceTex(t, world, dx, dy, scale);
+        #ifndef TERRAIN_LOW
+          if (far > 0.003) {
+            a = mix(a, surfaceTex(t, world, dx, dy, scale * 0.173), far * 0.5);
+          }
         #endif
+        return a;
       }
       float fieldHash(vec2 p) {
         vec3 q = fract(p.xyx * vec3(0.1031, 0.0997, 0.0973));
@@ -52,57 +55,82 @@ function terrainMaterial(def, quality) {
       }`)
       .replace('#include <map_fragment>', `
         float camD = length(vWP - cameraPosition); float far = smoothstep(25.0, 140.0, camD);
-        vec2 uv = vWP.xz / 3.2; vec2 uvr = vWP.xz / 6.0; vec2 uvd = vWP.xz / 3.5;
+        // Derivatives are measured before branching, including at splat and road edges.
+        vec3 worldDx = dFdx(vWP), worldDy = dFdy(vWP);
+        vec2 wp = vWP.xz, dx = worldDx.xz, dy = worldDy.xz;
+        float footprint = length(abs(dx) + abs(dy));
+        const float sA = 1.0 / 3.2, sB = 1.1 / 3.2, sC = 1.0 / 6.0, sD = 1.0 / 3.5;
+        const float activeLayer = 0.001;
         vec4 w = vSplat; w = max(w, 0.0);
         // macro breakup so layer borders are not smooth gradients
-        float br = texture2D(tC, vWP.xz / 41.0).r; float br2 = texture2D(tA, vWP.xz / 133.0).g;
+        float br = texture2D(tC, wp / 41.0).r, br2 = texture2D(tA, wp / 133.0).g;
         w.y *= 0.55 + br * 0.9; w.x *= 0.8 + br2 * 0.4;
         // v5: steep slopes expose bedrock regardless of the painted splat
         vec3 wn = normalize(vWN);
         float incline = 1.0 - wn.y;
         float steep = smoothstep(0.15, 0.45, incline);
         w.z += steep * 2.5 * (1.0 - w.w); w.xy *= 1.0 - steep * 0.85;
-        vec3 cA = sampleL(tA, uv, far) * tintA, cB = sampleL(tB, uv * 1.1, far) * tintB, cC = sampleL(tC, uvr, far), cD = sampleL(tD, uvd, far);
-        float strataPhase = (vWP.y + br * 1.7 + vWP.x * 0.025) * 5.4;
-        float stratum = sin(strataPhase) * (1.0 - smoothstep(0.5, 2.9, fwidth(strataPhase)));
-        if (steep > 0.01) {
-          vec3 bw = wn * wn; bw *= bw; bw /= (bw.x + bw.y + bw.z);
-          vec3 triplanar = texture2D(tC, vWP.zy / 6.0).rgb * bw.x + cC * bw.y + texture2D(tC, vWP.xy / 6.0).rgb * bw.z;
-          cC = mix(cC, triplanar, smoothstep(0.0, 0.21, steep));
-        }
-        vec3 bandTint = terrainDetail == 1 ? vec3(1.13, 0.87, 0.68) : vec3(1.09, 1.06, 0.96);
-        cC *= mix(vec3(1.0), bandTint * (0.91 + 0.16 * stratum), smoothstep(0.04, 0.28, incline));
         // Weight the material by coverage at each vertex so the road keeps
         // its material as it blends into the shoulder.
         float roadKind = clamp(vRoad.w / max(vRoad.z, 0.001), -1.0, 1.0);
         float dirt = max(0.0, -roadKind), asphalt = max(0.0, roadKind);
+        vec3 cA = vec3(0.0), cB = vec3(0.0), cC = vec3(0.0), cD = vec3(0.0);
+        bool sandOnPaving = false;
+        #ifndef TERRAIN_LOW
+          sandOnPaving = asphalt * vRoad.z > 0.015 && camD < 185.0;
+        #endif
+        if (w.x >= activeLayer || sandOnPaving) cA = sampleL(tA, wp, dx, dy, sA, far) * tintA;
+        if (w.y >= activeLayer) cB = sampleL(tB, wp, dx, dy, sB, far) * tintB;
+        if (w.w >= activeLayer) cD = sampleL(tD, wp, dx, dy, sD, far);
+        float strataPhase = (vWP.y + br * 1.7 + vWP.x * 0.025) * 5.4;
+        float strataWidth = fwidth(strataPhase);
+        if (w.z >= activeLayer) {
+          cC = sampleL(tC, wp, dx, dy, sC, far);
+          if (steep > 0.01) {
+            vec3 bw = wn * wn; bw *= bw; bw /= (bw.x + bw.y + bw.z);
+            vec3 triplanar = surfaceTex(tC, vWP.zy, worldDx.zy, worldDy.zy, sC) * bw.x
+              + cC * bw.y + surfaceTex(tC, vWP.xy, worldDx.xy, worldDy.xy, sC) * bw.z;
+            cC = mix(cC, triplanar, smoothstep(0.0, 0.21, steep));
+          }
+          vec3 bandTint = terrainDetail == 1 ? vec3(1.13, 0.87, 0.68) : vec3(1.09, 1.06, 0.96);
+          float stratum = sin(strataPhase) * (1.0 - smoothstep(0.5, 2.9, strataWidth));
+          cC *= mix(vec3(1.0), bandTint * (0.91 + 0.16 * stratum), smoothstep(0.04, 0.28, incline));
+        }
         cD = mix(cD, cD * vec3(0.78, 0.60, 0.44), dirt * 0.72);
         cD = mix(cD, cD * vec3(0.55, 0.58, 0.62), asphalt * 0.82);
-        #ifndef TERRAIN_LOW
-          vec3 rA = texture2D(aA, uv).rgb, rB = texture2D(aB, uv * 1.1).rgb, rC = texture2D(aC, uvr).rgb, rD = texture2D(aD, uvd).rgb;
-        #endif
         // height blending: each texture's luminance acts as its height map, giving natural interlocking transitions
         vec4 hgt = vec4(dot(cA, vec3(0.33)), dot(cB, vec3(0.33)), dot(cC, vec3(0.33)), dot(cD, vec3(0.33))) * 0.6 + w * 1.4;
+        vec4 layerMask = step(vec4(activeLayer), w);
+        hgt = mix(vec4(-1.0), hgt, layerMask);
         float hmax = max(max(hgt.x, hgt.y), max(hgt.z, hgt.w)) - 0.18;
-        vec4 hb = max(hgt - hmax, 0.0) * step(0.001, w); w = hb / (hb.x + hb.y + hb.z + hb.w + 1e-4);
+        vec4 hb = max(hgt - hmax, 0.0) * layerMask; w = hb / (hb.x + hb.y + hb.z + hb.w + 1e-4);
         vec3 col = cA * w.x + cB * w.y + cC * w.z + cD * w.w;
+        float resolvedSurface = 1.0 - smoothstep(0.24, 1.1, footprint);
         #ifdef TERRAIN_LOW
           float tRough = dot(w, vec4(0.92, 0.95, 0.88, 0.91));
         #else
-          float tRough = mix(0.72, 1.0, clamp(rA.g * w.x + rB.g * w.y + rC.g * w.z + rD.g * w.w, 0.0, 1.0));
-          tAO = mix(rA.r * w.x + rB.r * w.y + rC.r * w.z + rD.r * w.w, 1.0, far * 0.8);
+          float tRough = 0.95;
+          if (resolvedSurface > 0.003) {
+            vec2 orm = vec2(0.0);
+            if (w.x > 0.0) orm += surfaceTex(aA, wp, dx, dy, sA).rg * w.x;
+            if (w.y > 0.0) orm += surfaceTex(aB, wp, dx, dy, sB).rg * w.y;
+            if (w.z > 0.0) orm += surfaceTex(aC, wp, dx, dy, sC).rg * w.z;
+            if (w.w > 0.0) orm += surfaceTex(aD, wp, dx, dy, sD).rg * w.w;
+            tRough = mix(tRough, 0.72 + 0.28 * clamp(orm.g, 0.0, 1.0), resolvedSurface);
+            tAO = mix(1.0, orm.r, resolvedSurface * (1.0 - far * 0.8));
+          }
         #endif
         col *= 0.82 + 0.20 * br + 0.22 * br2;
         // Fade relief according to its screen-space footprint to keep it
         // stable when moving and visible through the gun optics.
-        float footprint = length(fwidth(vWP.xz));
         float fine = (1.0 - smoothstep(0.08, 0.36, footprint)) * (1.0 - smoothstep(90.0, 185.0, camD));
         float roadFade = smoothstep(0.29, 0.74, vRoad.z) * w.w * (1.0 - smoothstep(70.0, 185.0, camD));
         float shoulder = abs(vRoad.x);
         float rutCenter = 1.02 + 0.11 * sin(vRoad.y * 0.33) + (br - 0.4) * 0.29;
         float rutOffset = shoulder - rutCenter;
         float track = 1.0 - smoothstep(0.21, 0.56, abs(rutOffset));
-        float disturbed = texture2D(tD, vec2(vRoad.x * 0.73, vRoad.y * 0.36)).r;
+        vec2 rutUV = vRoad.xy * vec2(0.73, 0.36), rutDx = dFdx(rutUV), rutDy = dFdy(rutUV);
+        float disturbed = roadFade > 0.001 ? textureGrad(tD, rutUV, rutDx, rutDy).r : 0.5;
         float fineSediment = smoothstep(0.30, 0.57, disturbed * 0.44 + br * 0.56);
         float compacted = roadFade * track * mix(1.0, 0.32, asphalt);
         float looseEdge = smoothstep(1.45, 2.8, shoulder) * roadFade;
@@ -163,7 +191,7 @@ function terrainMaterial(def, quality) {
         #ifndef TERRAIN_LOW
           // Reuse the existing gravel map for fine aggregate tint and roughness.
           if (fine > 0.003) {
-            float grain = (texture2D(tD, vWP.xz * 0.77).r - 0.32) * fine;
+            float grain = (surfaceTex(tD, wp, dx, dy, 0.77).r - 0.32) * fine;
             col *= 1.0 + grain * mix(0.32, 0.63, w.z + w.w);
             tRough = clamp(tRough + grain * 0.19, 0.35, 1.0);
           }
@@ -177,22 +205,41 @@ function terrainMaterial(def, quality) {
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= tAO; reflectedLight.indirectSpecular *= tAO * tAO; reflectedLight.directDiffuse *= mix(1.0, tAO, 0.5) * vTerrainLight.x; reflectedLight.directSpecular *= vTerrainLight.x;')
       .replace('#include <normal_fragment_maps>', `
         {
-          #ifdef TERRAIN_LOW
-            vec3 nm = mix(texture2D(nA, uv).xyz, texture2D(nD, uvd).xyz, w.w) * 2.0 - 1.0;
-          #else
-            vec3 nm = (texture2D(nA, uv).xyz * w.x + texture2D(nB, uv * 1.1).xyz * w.y + texture2D(nC, uvr).xyz * w.z + texture2D(nD, uvd).xyz * w.w) * 2.0 - 1.0;
+          if (resolvedSurface > 0.003) {
+            vec3 sampleN = vec3(0.0);
+            #ifdef TERRAIN_LOW
+              if (w.w < 0.999) sampleN += surfaceTex(nA, wp, dx, dy, sA) * (1.0 - w.w);
+            #else
+              if (w.x > 0.0) sampleN += surfaceTex(nA, wp, dx, dy, sA) * w.x;
+              if (w.y > 0.0) sampleN += surfaceTex(nB, wp, dx, dy, sB) * w.y;
+              if (w.z > 0.0) sampleN += surfaceTex(nC, wp, dx, dy, sC) * w.z;
+            #endif
+            if (w.w > 0.0) sampleN += surfaceTex(nD, wp, dx, dy, sD) * w.w;
+            vec3 nm = mix(vec3(0.0, 0.0, 1.0), sampleN * 2.0 - 1.0, resolvedSurface);
+            nm.xy *= (1.0 - far * 0.7) * 0.9;
+            nm.xy += vec2(0.8, 0.6) * ripple * 0.24 + furrowDir * furrowRelief * 0.23;
+            vec3 worldX = (viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz;
+            vec3 worldZ = (viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz;
+            vec3 tangent = worldX - normal * dot(normal, worldX);
+            vec3 T = normalize(dot(tangent, tangent) > 0.01 ? tangent : cross(normal, worldZ));
+            vec3 Bt = normalize(cross(T, normal));
+            normal = normalize(T * nm.x + Bt * nm.y + normal * nm.z);
+          }
+          #ifndef TERRAIN_LOW
+            // Shape packed wheel ruts as shallow grooves under glancing sunlight.
+            float rutHeight = -0.043 * fine * compacted * (0.78 + disturbed * 0.22);
+            vec2 rutGradient = vec2(dFdx(rutHeight), dFdy(rutHeight));
+            if (fine * roadFade > 0.002) {
+              vec3 vx = (viewMatrix * vec4(worldDx, 0.0)).xyz, vy = (viewMatrix * vec4(worldDy, 0.0)).xyz;
+              vec3 sx = cross(vy, normal), sy = cross(normal, vx);
+              float det = dot(vx, sx);
+              vec3 relief = rutGradient.x * sx + rutGradient.y * sy;
+              if (abs(det) > 1e-7) normal = normalize(abs(det) * normal - sign(det) * relief);
+            }
           #endif
-          nm.xy *= (1.0 - far * 0.7) * 0.9;
-          nm.xy += vec2(0.8, 0.6) * ripple * 0.24 + furrowDir * furrowRelief * 0.23;
-          vec3 worldX = (viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz;
-          vec3 worldZ = (viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz;
-          vec3 tangent = worldX - normal * dot(normal, worldX);
-          vec3 T = normalize(dot(tangent, tangent) > 0.01 ? tangent : cross(normal, worldZ));
-          vec3 Bt = normalize(cross(T, normal));
-          normal = normalize(T * nm.x + Bt * nm.y + normal * nm.z);
         }`);
   };
-  m.customProgramCacheKey = () => 'terrain9-' + def.id + '-' + quality;
+  m.customProgramCacheKey = () => 'terrain10-' + def.id + '-' + quality;
   return m;
 }
 
@@ -476,8 +523,6 @@ export class World {
     sun.shadow.mapSize.set(sm, sm);
     sun.shadow.autoUpdate = false;
     sun.shadow.needsUpdate = true;
-    this.shadowInterval = quality === 'high' ? 1 / 30 : 1 / 24;
-    this.shadowUpdatedAt = -Infinity;
     this.shadowFocus = new THREE.Vector3();
     this.shadowVehiclePoses = new WeakMap();
     const S = quality === 'high' ? 88 : 102; this.shadowS = S; this.shadowTexel = (2 * S) / sm;
@@ -581,7 +626,12 @@ export class World {
     }
     return best;
   }
-  updateTerrainLOD(camera) { updateTerrainLOD(this.terrainGroup.userData.lodTiles, camera, this.terrainDetailDistance); }
+  updateTerrainLOD(camera) {
+    updateTerrainLOD(this.terrainGroup.userData.lodTiles, camera, this.terrainDetailDistance);
+    const magnification = Math.max(1, Math.min(4, camera.projectionMatrix.elements[5] / Math.sqrt(3)));
+    if (this.veg.updateLOD(camera.position, magnification)) this.invalidateShadows();
+  }
+  invalidateShadows() { this.sun.shadow.needsUpdate = true; }
   vehicleShadowsMoved(tanks) {
     const center = this.sun.target.position;
     const lightX = center.dot(this._lr), lightY = center.dot(this._lu);
@@ -589,45 +639,69 @@ export class World {
     const onMap = (point, extent) => Math.abs(point.dot(this._lr) - lightX) <= extent
       && Math.abs(point.dot(this._lu) - lightY) <= extent;
     for (const tank of tanks) {
-      const { root } = tank.model;
+      const { root, body, turret, gun, barrel } = tank.model;
       const previous = this.shadowVehiclePoses.get(root);
       if (!root.visible && !previous?.visible) continue;
       const radius = Math.hypot(tank.spec.dims.L, tank.spec.dims.W) / 2;
-      const extent = this.shadowS + radius + tank.spec.dims.gunLen;
-      if (!onMap(root.position, extent) && !(previous && onMap(previous.position, extent))) continue;
-      if (!previous || previous.visible !== root.visible
+      const gunLength = tank.spec.dims.gunLen;
+      const extent = this.shadowS + radius + gunLength;
+      const visible = root.visible && onMap(root.position, extent);
+      const wasVisible = !!previous?.visible && onMap(previous.position, extent);
+      if (!visible && !wasVisible) continue;
+      if (!previous || visible !== wasVisible
         || root.position.distanceToSquared(previous.position) >= limit * limit
-        || root.quaternion.angleTo(previous.quaternion) * radius >= limit) return true;
+        || root.quaternion.angleTo(previous.quaternion) * radius >= limit
+        || Math.abs(body.position.y - previous.bodyHeight) >= limit
+        || turret.quaternion.angleTo(previous.turret) * (radius + gunLength) >= limit
+        || gun.quaternion.angleTo(previous.gun) * gunLength >= limit
+        || Math.abs(barrel.position.z - previous.barrelZ) >= limit
+        || previous.alive !== tank.alive
+        || previous.nearTracks !== tank.model.linksOn || previous.exterior !== tank.model.exteriorDetailOn) return true;
     }
     return false;
   }
-  updateShadowCenter(target, time = 0, tanks = []) {
+  updateShadowCenter(target, tanks = []) {
     const s = this.sun;
-    // Reuse the map while the visible casters are still aligned with it.
-    if (!s.shadow.needsUpdate && time - this.shadowUpdatedAt < this.shadowInterval
-      && this.shadowFocus.distanceToSquared(target) < 12 * 12 && !this.vehicleShadowsMoved(tanks)) return;
-    this.shadowUpdatedAt = time;
-    this.shadowFocus.copy(target);
-    for (const { model: { root } } of tanks) {
+    const recenter = !this._lr || this.shadowFocus.distanceToSquared(target) >= 12 * 12;
+    if (!recenter && !s.shadow.needsUpdate && !this.vehicleShadowsMoved(tanks)) return;
+    for (const { model, alive } of tanks) {
+      const { root, body, turret, gun, barrel } = model;
       const pose = this.shadowVehiclePoses.get(root) ?? {
-        position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), visible: false,
+        position: new THREE.Vector3(), quaternion: new THREE.Quaternion(),
+        turret: new THREE.Quaternion(), gun: new THREE.Quaternion(),
       };
       pose.position.copy(root.position);
       pose.quaternion.copy(root.quaternion);
+      pose.turret.copy(turret.quaternion);
+      pose.gun.copy(gun.quaternion);
+      pose.bodyHeight = body.position.y;
+      pose.nearTracks = model.linksOn;
+      pose.exterior = model.exteriorDetailOn;
+      pose.alive = alive;
+      pose.barrelZ = barrel.position.z;
       pose.visible = root.visible;
       this.shadowVehiclePoses.set(root, pose);
     }
-    // stable shadows: snap the shadow centre to whole shadow-map texels in light space (no shimmering when moving)
-    const L = this.sunDir; const ty0 = this.terrain.height(target.x, target.z);
-    if (!this._lr) { this._lr = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), L).normalize(); this._lu = new THREE.Vector3().crossVectors(L, this._lr).normalize(); }
-    const P = new THREE.Vector3(target.x, ty0, target.z); const tx_ = this.shadowTexel;
-    const a = Math.round(P.dot(this._lr) / tx_) * tx_, b = Math.round(P.dot(this._lu) / tx_) * tx_, c = P.dot(L);
-    const C = this._lr.clone().multiplyScalar(a).addScaledVector(this._lu, b).addScaledVector(L, c);
-    s.target.position.copy(C); s.position.copy(C).addScaledVector(L, 400); s.target.updateMatrixWorld();
+    if (recenter) {
+      this.shadowFocus.copy(target);
+      const L = this.sunDir;
+      if (!this._lr) {
+        this._lr = new THREE.Vector3(0, 1, 0).cross(L).normalize();
+        if (this._lr.lengthSq() === 0) this._lr.set(1, 0, 0);
+        this._lu = new THREE.Vector3().crossVectors(L, this._lr).normalize();
+      }
+      const ground = new THREE.Vector3(target.x, this.terrain.height(target.x, target.z), target.z);
+      const texel = this.shadowTexel;
+      const x = Math.round(ground.dot(this._lr) / texel) * texel, y = Math.round(ground.dot(this._lu) / texel) * texel;
+      s.target.position.copy(this._lr).multiplyScalar(x).addScaledVector(this._lu, y).addScaledVector(L, ground.dot(L));
+      s.position.copy(s.target.position).addScaledVector(L, 400);
+      s.target.updateMatrixWorld();
+    }
     s.shadow.needsUpdate = true;
   }
   update(dt, time, camPos) {
-    this.veg.updateLOD(camPos); this.veg.update(dt); this.grass.update(camPos); this.groundDetails.update(camPos);
+    if (this.veg.update(dt)) this.invalidateShadows();
+    this.grass.update(camPos); this.groundDetails.update(camPos);
     waterTime.value = time;
     for (const b of this.baseMarkers) { const p = b.flag.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) + 1.3; p.setZ(i, Math.sin(time * 4 + x * 2.2) * 0.12 * x); } p.needsUpdate = true; }
   }
