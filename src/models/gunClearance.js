@@ -83,22 +83,26 @@ export function gunMount(P,b,spec,lathe){
  }
  b.gunClearance={original,front,pivot,shift};
 }
-// Conservative hull clearance: intersect the barrel's horizontal sweep with
-// slightly expanded component AABBs. The solved elevation is a lower bound.
+// Intersect the horizontal sweeps of the gun and its mounts with the deck's
+// component bounds. Each sweep uses its own lower edge and sideways allowance.
 export function hullPitchFloor(b,yaw,minPitch,maxPitch){
  const sn=Math.sin(yaw),cs=Math.cos(yaw),p=b.gunPos,t=b.turretPos;
  const x=t[0]+p[0]*cs+p[2]*sn,z=t[2]-p[0]*sn+p[2]*cs,y=t[1]+p[1];
  const r=Math.min(0.35,b.barrelRadius)+0.025;
+ const sweeps=b.gunHullSweeps??[[0,-r,.38,b.barrelLength+MAX_RECOIL,r]];
  let floor=minPitch;
- for(const q of b.gunHullBoxes){
-  let lo=0.38,hi=b.barrelLength+MAX_RECOIL;
-  for(const [origin,d,a,c] of [[x,sn,q[0]-r,q[1]+r],[z,cs,q[2]-r,q[3]+r]]){
-   if(Math.abs(d)<1e-8){if(origin<a||origin>c){lo=1;hi=0;break;}}
-   else{const u=(a-origin)/d,v=(c-origin)/d;lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));}
+ for(const [offset,bottom,start,end,width] of sweeps){
+  const sweepX=x+offset*cs,sweepZ=z-offset*sn;
+  for(const q of b.gunHullBoxes){
+   let lo=start,hi=end;
+   for(const [origin,d,a,c] of [[sweepX,sn,q[0]-width,q[1]+width],[sweepZ,cs,q[2]-width,q[3]+width]]){
+    if(Math.abs(d)<1e-8){if(origin<a||origin>c){lo=1;hi=0;break;}}
+    else{const u=(a-origin)/d,v=(c-origin)/d;lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));}
+   }
+   if(lo>hi)continue;
+   const h=q[4]-y-bottom;
+   floor=Math.max(floor,Math.atan2(h,h>=0?lo:hi));
   }
-  if(lo>hi)continue;
-  const h=q[4]+r-y;
-  floor=Math.max(floor,Math.atan2(h,h>=0?lo:hi));
  }
  return clamp(floor,minPitch,maxPitch);
 }

@@ -2,13 +2,14 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { BufferGeometry, Float32BufferAttribute, LatheGeometry, Quaternion, ShapeUtils, Vector2, Vector3 } from 'three';
 import { ModelParts, appendParts, parseGlb, serializeGlb, compactAsset, loft, ring, mirrored, plate, plateOutline } from './tools_rear_turrets.mjs';
-import { VESPER as d, VESPER_HULL, VESPER_HULL_RINGS, VESPER_FENDER, VESPER_SHOULDER, VESPER_REAR_VENTS,
-  VESPER_TURRET, VESPER_TURRET_RINGS, VESPER_CRADLE, vesperSectionRows, vesperTrackLoop } from './src/models/vesperDesign.js';
+import { MAX_RECOIL } from './src/models/gunClearance.js';
+import { VESPER, VESPER_STUDY as d, VESPER_SCALE, VESPER_TURRET_DROP, VESPER_PEDESTAL, VESPER_HULL,
+  VESPER_HULL_RINGS, VESPER_FENDER, VESPER_SHOULDER, VESPER_REAR_VENTS, VESPER_TURRET, VESPER_TURRET_RINGS,
+  VESPER_CRADLE, vesperBarrelStation, vesperScalePoint, vesperSectionRows, vesperTrackLoop } from './src/models/vesperDesign.js';
 
 const file = new URL('./public/models/fleet/vesper48.glb',import.meta.url);
 const base = new URL('./public/models/fleet/aegis140.glb',import.meta.url);
-const src = await readFile(file).catch(error=>{if(error.code!=='ENOENT')throw error;return readFile(base);});
-const { gltf, bytes } = parseGlb(src);
+const { gltf, bytes } = parseGlb(await readFile(base));
 const zAxis=new Vector3(0,0,1), yAxis=new Vector3(0,1,0);
 const aft=new Vector3(0,0,-1);
 const sideAxis=s=>new Vector3(s,0,0);
@@ -207,11 +208,6 @@ function chassis(){
 
 function overhead(){
   const t=new ModelParts();
-  t.round('dark',[0,.23,0],.382,.427,{segments:36,top:.357});
-  t.round('steel',[0,.177,0],.387,.083,{segments:36,tint:.74});
-  t.round('dark',[0,.344,0],.378,.103,{segments:36,top:.397});
-  t.round('paint',[0,.456,0],.436,.235,{segments:30,top:.434});
-  for (const s of [-1,1]) t.rail('dark',[s*.344,.243,-.127],[s*.37,.483,-.12],.042,8);
   t.add('paint',profile(VESPER_TURRET,VESPER_TURRET_RINGS));
   facet(t,'gray',0,-.983,.865,1.706,1.027,1.086,.135,.002);
   facet(t,'dark',0,-1.651,.783,.331,1.064,1.097,.082,-.012);
@@ -256,6 +252,10 @@ function overhead(){
   for (const [x,y] of [[-.046,.855],[.047,.855],[.001,.925]])optic(t,[x,y,-1.98],.032,.041,'red',aft);
   t.box('black',[0,.736,-1.991],[.207,.098,.029]);
   t.box('red',[0,.737,-2.008],[.137,.052,.021]);
+  for (const {geometry} of t.parts) geometry.translate(0,-VESPER_TURRET_DROP,0);
+  for (const [material,y,radius,depth,top] of VESPER_PEDESTAL) {
+    t.round(material,[0,y,0],radius,depth,{segments:36,top,tint:material==='steel'?.65:1});
+  }
   return t;
 }
 
@@ -286,22 +286,20 @@ function weapon(){
   }
   mount.round('black',[0,0,-.021],.253,.396,{direction:zAxis,segments:28,top:.227});
   mount.round('dark',[0,0,.246],.248,.236,{direction:zAxis,segments:28,top:.197});
+  const tube=profile=>new LatheGeometry(profile.map(([r,z])=>new Vector2(r,vesperBarrelStation(z))),42).rotateX(Math.PI/2);
   const tip=d.barrelLength;
-  const sketch=[[0,.134],[.172,.134],[.184,.45],[.142,.503],[.142,1.15],[.158,1.20],[.158,1.66],[.128,1.708],
+  barrel.add('steel',tube([[0,.134],[.172,.134],[.184,.45],[.142,.503],[.142,1.15],[.158,1.20],[.158,1.66],[.128,1.708],
     [.111,2.88],[.145,2.913],[.143,3.31],[.112,3.36],[.102,4.065],[.126,4.146],[.129,4.356],[.112,tip],
-    [.062,tip],[.061,4.17],[0,4.17]];
-  barrel.add('steel',new LatheGeometry(sketch.map(p=>new Vector2(...p)),42).rotateX(Math.PI/2),.75);
-  barrel.round('black',[0,0,4.179],.060,.015,{direction:zAxis,segments:28});
+    [.062,tip],[.061,4.17],[0,4.17]]),.75);
+  barrel.round('black',[0,0,vesperBarrelStation(4.179)],.060,.015,{direction:zAxis,segments:28});
   for (const [z,r] of [[1.57,.166],[2.44,.128],[2.91,.148],[3.31,.15],[3.525,.119],[3.824,.117],[4.15,.126]]) {
-    barrel.round('dark',[0,0,z],r,.030,{direction:zAxis,segments:30});
+    barrel.round('dark',[0,0,vesperBarrelStation(z)],r,.030,{direction:zAxis,segments:30});
   }
-  const lip=new LatheGeometry([[.066,tip-.019],[.115,tip-.021],[.113,tip-.002],[.065,tip-.002]]
-    .map(p=>new Vector2(...p)),32).rotateX(Math.PI/2);
-  barrel.add('signal',lip,.68);
+  barrel.add('signal',tube([[.066,tip-.019],[.115,tip-.021],[.113,tip-.002],[.065,tip-.002]]),.68);
   for(const s of [-1,1]) {
-    for(let i=0;i<4;i++)barrel.box('black',[s*.12,.024,4.166+i*.046],[.018,.041,.030]);
-    barrel.rail('gray',[s*.081,.129,1.39],[s*.084,.139,3.668],.018,7);
-    barrel.rail('dark',[s*.097,.122,3.65],[s*.053,.11,3.94],.019,7);
+    for(let i=0;i<4;i++)barrel.box('black',[s*.12,.024,vesperBarrelStation(4.166+i*.046)],[.018,.041,.030]);
+    barrel.rail('gray',[s*.081,.129,1.39],[s*.084,.139,vesperBarrelStation(3.668)],.018,7);
+    barrel.rail('dark',[s*.097,.122,vesperBarrelStation(3.65)],[s*.053,.11,vesperBarrelStation(3.94)],.019,7);
   }
   for(const [z,l] of [[1.66,.29],[2.02,.333],[2.464,.42],[2.966,.41],[3.414,.315]]) {
     facet(barrel,'dark',0,z,.19,l,.128,.169,.023);
@@ -314,17 +312,32 @@ function weapon(){
 
 const node=name=>gltf.nodes.find(n=>n.name===name);
 const root=gltf.nodes[gltf.scenes[0].nodes[0]],body=node('body'),turret=node('turret'),gun=node('gun'),recoil=node('recoiling-barrel');
-root.name=d.id;
-root.extras={fleetModelId:d.id,fleetModelRevision:d.revision,referenceSource:d.source,
-  deckClearance:[[-1.25,1.25,-2.73,2.29,1.445],[-.21,.21,1.99,2.44,1.58],
-    [-1.33,-.80,-1.07,.05,1.76],[.80,1.33,-1.07,.05,1.76]]};
-turret.translation=[0,d.hullRoof,d.turretZ];
-gun.translation=[0,d.gunY,d.gunZ];
-node('sight').translation=[.35,.22,.18];
-node('muzzle').translation=[0,0,d.barrelLength];
-const track=gltf.materials.find(m=>/^(?:aegis140|vesper48)_Track$/.test(m.name));
-const rubber=gltf.materials.find(m=>/^(?:aegis140|vesper48)_Rubber$/.test(m.name));
-track.name=d.id+'_Track'; rubber.name=d.id+'_Rubber';
+root.name=VESPER.id;
+const [sx,sy,sz]=VESPER_SCALE;
+const deckBoxes=[[-1.25,1.25,-2.73,2.29,1.445],[-.21,.21,1.99,2.44,1.58],[-.98,.98,-3.03,-2.32,1.487],
+  [-1.33,-.79,-1.13,.21,1.607],[.79,1.33,-1.13,.21,1.607]];
+// Use the lower envelope of the tube and both arms for depression clearance.
+// Allow for the projected shift of the pitch rotation and the tube's recoil.
+const tubeSweeps=[[.28,1.21,.185],[1.21,1.72,.17],[1.72,2.90,.133],[2.90,3.40,.154],[3.40,d.barrelLength,.132]]
+  .map(([start,end,radius])=>[0,-radius*sy-.010,Math.max(.03,vesperBarrelStation(start)*sz-MAX_RECOIL-.055),
+    vesperBarrelStation(end)*sz+.055,radius*sx+.012]);
+const cradleSweeps=VESPER_CRADLE.slice(0,-1).flatMap(([front,inner,outer,bottom],i)=>{
+  const [back,innerBack,outerBack,bottomBack]=VESPER_CRADLE[i+1];
+  if(front<.05)return [];
+  const left=Math.min(inner,innerBack),right=Math.max(outer,outerBack);
+  return [-1,1].map(side=>[side*(left+right)/2*sx,Math.min(bottom,bottomBack)*sy-.010,
+    Math.max(.03,back*sz-.055),front*sz+.055,(right-left)/2*sx+.012]);
+});
+root.extras={fleetModelId:VESPER.id,fleetModelRevision:VESPER.revision,referenceSource:VESPER.source,
+  deckClearance:deckBoxes.map(([left,right,back,front,top])=>[left*sx,right*sx,back*sz,front*sz,top*sy]),
+  gunHullSweeps:[...tubeSweeps,...cradleSweeps]};
+turret.translation=[0,VESPER.hullRoof,VESPER.turretZ];
+gun.translation=[0,VESPER.gunY,VESPER.gunZ];
+node('sight').translation=vesperScalePoint([.35,.22,.18]);
+node('muzzle').translation=[0,0,VESPER.barrelLength];
+const track=gltf.materials.find(m=>m.name==='aegis140_Track');
+const rubber=gltf.materials.find(m=>m.name==='aegis140_Rubber');
+track.name=VESPER.id+'_Track'; rubber.name=VESPER.id+'_Rubber';
 Object.assign(track.pbrMetallicRoughness,{baseColorFactor:[.29,.33,.37,1],metallicFactor:.51,roughnessFactor:.82});
 const palette={rubber:rubber.name};
 const maps=gltf.materials.find(m=>m.name==='VX-9 medium gray armor');
@@ -352,6 +365,7 @@ surface('cyan','teal armored glass',[.049,.171,.182],.46,.29,false,[.009,.034,.0
 let data=bytes;
 function add(parent,parts,name,keep){
   parent.children=parent.children.filter(i=>keep.includes(gltf.nodes[i].name));
+  for (const {geometry} of parts.parts) geometry.scale(...VESPER_SCALE);
   const output=appendParts(gltf,data,parts.parts,palette,name);data=output.bytes;
   parent.children.push(gltf.nodes.push({name,mesh:output.mesh})-1);
 }
@@ -371,11 +385,13 @@ function accessor(values,type){
 const path=vesperTrackLoop(100);
 for(const [side,sign] of [[0,-1],[1,1]]){
   const belt=node('track_'+side);
-  belt.extras.poses=path.map(([y,z,a])=>[sign*d.trackX,y,z,-Math.sin(a/2),0,0,Math.cos(a/2)].map(v=>+v.toFixed(7)));
+  belt.extras.poses=path.map(([y,z,a])=>[...vesperScalePoint([sign*d.trackX,y,z]),-Math.sin(a/2),0,0,Math.cos(a/2)]
+    .map(v=>+v.toFixed(7)));
   for(const i of belt.children){
-    const batch=gltf.nodes[i], mesh=gltf.nodes[batch.children[0]], p=mesh.translation;
+    const batch=gltf.nodes[i], mesh=gltf.nodes[batch.children[0]];
     const s=mesh.scale[1];
-    mesh.scale=[s*.69,s,s*.731];
+    const p=mesh.translation=vesperScalePoint(mesh.translation);
+    mesh.scale=vesperScalePoint([s*.69,s,s*.731]);
     const poses=batch.extras.indices.map(i=>belt.extras.poses[i]);
     const attributes=mesh.extensions.EXT_mesh_gpu_instancing.attributes;
     attributes.TRANSLATION=accessor(poses.flatMap(pose=>pose.slice(0,3).map((v,i)=>(v-p[i])/mesh.scale[i])),'VEC3');
@@ -384,4 +400,4 @@ for(const [side,sign] of [[0,-1],[1,1]]){
 }
 const output=serializeGlb(gltf,compactAsset(gltf,data));
 await writeFile(file,output);
-console.log(`${d.name} exported with ${root.extras.exteriorDetailParts} parts and animated track anchors.`);
+console.log(`${VESPER.name} exported with ${root.extras.exteriorDetailParts} parts and animated track anchors.`);

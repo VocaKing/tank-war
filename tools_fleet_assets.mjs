@@ -3,8 +3,10 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { Ray, Vector3 } from 'three';
+import { CONCEPT_VEHICLES } from './src/game/conceptVehicles.js';
 import { hasFleetModel } from './src/models/fleetModel.js';
-import { VESPER, VESPER_REAR_VENTS } from './src/models/vesperDesign.js';
+import { hullPitchFloor } from './src/models/gunClearance.js';
+import { VESPER, VESPER_STUDY, VESPER_CRADLE, VESPER_REAR_VENTS, VESPER_SCALE, vesperScalePoint } from './src/models/vesperDesign.js';
 import { VX9 } from './src/models/vx9Design.js';
 
 const root = new URL('./public/models/fleet/', import.meta.url);
@@ -145,15 +147,21 @@ for (const file of files) {
     assert.deepEqual(turret.translation,[0,VESPER.hullRoof,VESPER.turretZ]);
     assert.deepEqual(gun.translation,[0,VESPER.gunY,VESPER.gunZ]);
     assert.deepEqual(muzzle.translation,[0,0,VESPER.barrelLength]);
+    const tube = gltf.meshes[child(barrel,'Vesper segmented barrel').mesh];
+    const tip = Math.max(...tube.primitives.map(p=>gltf.accessors[p.attributes.POSITION].max[2]));
+    assert.ok(Math.abs(tip-VESPER.barrelLength)<.001,'Muzzle joint must sit at the tip of the extended tube');
     const shell = gltf.meshes[child(body,'Vesper chassis').mesh];
     const skin = shell.primitives.find(p=>materials[p.material].name==='Vesper-48 slate armor');
     const {min,max}=gltf.accessors[skin.attributes.POSITION];
     assert.ok(Math.abs(max[2]-min[2]-VESPER.hullLength)<.001);
     assert.ok(Math.abs(max[0]-min[0]-VESPER.hullWidth)<.025);
+    const {dims} = CONCEPT_VEHICLES.find(t=>t.id===VESPER.id);
+    assert.deepEqual([dims.L,dims.W,dims.hullH,dims.gunLen,dims.gunForwardL],
+      [VESPER.hullLength,VESPER.hullWidth,VESPER.hullRoof,VESPER.barrelLength,VESPER.gunForwardLength]);
     for (const side of [0,1]) {
       const anchors=child(body,'track_'+side).extras.poses;
       assert.equal(anchors.length,100);
-      assert.ok(anchors.every(p=>p[0]===(side===0?-1:1)*VESPER.trackX));
+      assert.ok(anchors.every(p=>Math.abs(p[0]-(side===0?-1:1)*VESPER.trackX)<.000001));
       assert.ok(Math.abs(Math.max(...anchors.map(p=>p[2]))-VESPER.trackFront-VESPER.trackRadius)<.012);
       assert.ok(Math.abs(Math.min(...anchors.map(p=>p[2]))-VESPER.trackRear+VESPER.trackRadius)<.012);
       assert.ok(Math.abs(Math.max(...anchors.map(p=>p[1]))-VESPER.frontIdlerY-VESPER.trackRadius)<.012);
@@ -161,24 +169,46 @@ for (const file of files) {
     const data=asset.subarray(28+size), chassis=child(body,'Vesper chassis').mesh;
     const turretMesh=child(turret,'Vesper elevated turret').mesh, cradle=child(gun,'Vesper rail cradle').mesh;
     const fromFront=(mesh,x,y,z)=>firstModelSurface(gltf,data,mesh,new Ray(new Vector3(x,y,z),new Vector3(0,0,-1)));
-    for (const x of VESPER.lightsX) {
-      const light=fromFront(chassis,x,VESPER.lightsY-.038,VESPER.lightsZ+1);
+    for (const x of VESPER_STUDY.lightsX) {
+      const light=fromFront(chassis,...vesperScalePoint([x,VESPER_STUDY.lightsY-.038,VESPER_STUDY.lightsZ+1]));
       assert.equal(light.material,'Vesper-48 warm searchlight lens','Front lamp must clear the armor at its lower edge');
     }
-    const [sensorX,sensorY,sensorZ]=VESPER.sensor;
+    const [sensorX,sensorY,sensorZ]=vesperScalePoint(VESPER_STUDY.sensor);
     assert.equal(fromFront(chassis,sensorX,sensorY,sensorZ+1).material,'Vesper-48 red optics');
+    const fromAbove=(x,z)=>firstModelSurface(gltf,data,chassis,new Ray(new Vector3(x,3,z),new Vector3(0,-1,0)));
     for (const [x,z,,length,y,count] of VESPER_REAR_VENTS) {
       const slat=z+(.5/count-.5)*(length-.035);
-      const surface=firstModelSurface(gltf,data,chassis,new Ray(new Vector3(x,3,slat),new Vector3(0,-1,0)));
-      assert.ok(Math.abs(3-surface.distance-y)<.025 && surface.material==='Vesper-48 fasteners and barrel steel',
+      const [worldX,worldY,worldZ]=vesperScalePoint([x,y,slat]);
+      const surface=fromAbove(worldX,worldZ);
+      assert.ok(Math.abs(3-surface.distance-worldY)<.025 && surface.material==='Vesper-48 fasteners and barrel steel',
         'Engine vents must remain visible above the rear deck');
     }
     for (const x of [-.435,.435]) {
-      assert.ok(Math.abs(3-fromFront(cradle,x,-.07,3).distance-2.336)<.018,'Cradle tip must reach the bow datum');
+      const rayStart=vesperScalePoint([x,-.07,3]);
+      assert.ok(Math.abs(rayStart[2]-fromFront(cradle,...rayStart).distance-2.336*VESPER_SCALE[2])<.018,
+        'Cradle tip must reach the bow datum');
     }
-    assert.ok(fromFront(cradle,0,-.07,3).distance>2.5,'The cradle must leave open space between the forward arms');
-    const pedestal=firstModelSurface(gltf,data,turretMesh,new Ray(new Vector3(1,.23,0),new Vector3(-1,0,0)));
-    assert.ok(pedestal.distance>.59&&pedestal.distance<.65,'Pedestal must clear the turret overhang');
+    assert.ok(fromFront(cradle,...vesperScalePoint([0,-.07,3])).distance>2.5*VESPER_SCALE[2],
+      'The cradle must leave open space between the forward arms');
+    const shellBottom=firstModelSurface(gltf,data,turretMesh,new Ray(new Vector3(.18,0,-1.30),new Vector3(0,1,0)));
+    const ringTop=3-fromAbove(0,VESPER.turretZ).distance;
+    const visibleGap=VESPER.hullRoof+shellBottom.distance-ringTop;
+    assert.ok(visibleGap>.20&&visibleGap<.26,'The exposed rotating support should be about 0.23 metres high');
+
+    const clearance={turretPos:turret.translation,gunPos:gun.translation,barrelRadius:.09,barrelLength:tip,
+      gunHullBoxes:model.extras.deckClearance,gunHullSweeps:model.extras.gunHullSweeps};
+    const axisX=new Vector3(1,0,0),axisY=new Vector3(0,1,0);
+    for (const degrees of [0,18,90,132,180,228,270,342]) {
+      const yaw=degrees*Math.PI/180;
+      const floor=hullPitchFloor(clearance,yaw,-Math.PI/20,Math.PI*24/180);
+      assert.ok(floor<0,'The gun must stay level or be able to dip at every tested heading');
+      for (const [z,inner,outer,bottom] of VESPER_CRADLE.slice(0,5)) for (const side of [-1,1]) {
+        const arm=new Vector3(...vesperScalePoint([side*(inner+outer)/2,bottom,z]))
+          .applyAxisAngle(axisX,-floor).add(new Vector3(...gun.translation))
+          .applyAxisAngle(axisY,yaw).add(new Vector3(...turret.translation));
+        assert.ok(arm.y>3-fromAbove(arm.x,arm.z).distance-.001,'Lowered cradle must clear the deck at full depression');
+      }
+    }
     assert.ok(materials.some(m=>m.name==='Vesper-48 warm searchlight lens'&&m.emissiveFactor));
   }
   assert.ok(muzzle?.translation[2] > 0, id + ' has an invalid recoil or muzzle hierarchy');

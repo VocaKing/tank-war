@@ -1,7 +1,7 @@
 // Concept vehicles in the playable roster.
 // These are fictional designs: dimensions and armour ratings are GAMEPLAY values,
 // not claims about any real-world military equipment.
-import { VESPER } from '../models/vesperDesign.js';
+import { VESPER, VESPER_SCALE } from '../models/vesperDesign.js';
 import { VX9 } from '../models/vx9Design.js';
 
 const dims = (L,W,hullH,turretL,turretW,turretH,gunLen,extras={}) =>
@@ -52,14 +52,15 @@ export const CONCEPT_VEHICLES = [
     tier:3, crew:['Commander','Gunner','Driver'], autoloader:true,
     mass:22.8,power:630,maxSpeed:72,reverseSpeed:23,hullTraverse:51,turretTraverse:49,
     gunDepression:9,gunElevation:24,gunSpeed:9,hp:980,viewRange:470,reload:5.9,aimTime:1.8,dispersion:.75,maxDispersion:1.81,
-    dims:dims(VESPER.hullLength,VESPER.hullWidth,VESPER.hullRoof,3.0,1.70,VESPER.turretRoof-VESPER.hullRoof,VESPER.barrelLength,{
-      turretZ:VESPER.turretZ,turretBoxZ:-.56,trackW:VESPER.trackWidth,trackGauge:VESPER.trackX*2,clearance:.33,
-      gunForwardL:VESPER.hullLength/2+VESPER.turretZ+VESPER.gunZ+VESPER.barrelLength,
+    dims:dims(VESPER.hullLength,VESPER.hullWidth,VESPER.hullRoof,3.0*VESPER_SCALE[2],1.70*VESPER_SCALE[0],
+      VESPER.turretRoof-VESPER.hullRoof,VESPER.barrelLength,{
+      turretZ:VESPER.turretZ,turretBoxZ:-.56*VESPER_SCALE[2],trackW:VESPER.trackWidth,trackGauge:VESPER.trackX*2,
+      clearance:.33*VESPER_SCALE[1],gunForwardL:VESPER.gunForwardLength,
     }),
     armor:armor(75,32,22,78,34,25,18),
     shells:ammo(90,285,310,78,[28,12,9],1370),
-    paint:paint('#34464b','#293439'),systemTag:'LIGHT SCOUT · ELEVATED TURRET',
-    desc:'Fast tracked light tank with a raised turret, narrow gun cradle and exposed lower running gear.',
+    paint:paint('#34464b','#293439'),systemTag:'LIGHT SCOUT · LOW TURRET RING',
+    desc:'Fast tracked light tank with a low turret ring, paired gun cradle and exposed lower running gear.',
   }),
   vehicle('bastion125','Bastion-125 Defensive MBT','Bastion-125','Heavy',{
     tier:4,

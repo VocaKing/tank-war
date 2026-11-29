@@ -70,6 +70,7 @@ export function loadFleetModel(spec) {
       barrelLength: muzzle.position.z,
       barrelRadius: Math.max(.052, spec.shells[0].caliber / 1000),
       gunHullBoxes: spec.fixedGun ? [] : (root.userData.deckClearance || []),
+      gunHullSweeps: root.userData.gunHullSweeps,
     };
     root.userData.importedFleet = true;
     refineTankDestroyer(root, spec, { body, turret, gun, barrel, muzzle });
