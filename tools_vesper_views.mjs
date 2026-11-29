@@ -158,8 +158,8 @@ ${vertical(nose,168,855)}${vertical(tail,168,855)}${vertical(side(marks.pivot)[0
 <path stroke="#9db0b7" d="M65 435H1201M423 705H1201"/>
 ${Object.entries(views).map(([name,v])=>`<g class="model" id="${name}">${paint(v)}</g>`).join('')}
 <g class="reference">${reference}</g>
-${texts(76,159,'FRONT','label')}${texts(447,159,'RIGHT SIDE','label')}${texts(447,559,'TOP','label')}
-${texts(76,182,'Reconstructed from the oblique render','note')}${texts(447,582,'Plan checked against the elevated render','note')}
+${texts(76,151,'FRONT','label')}${texts(447,151,'RIGHT SIDE','label')}${texts(447,540,'TOP','label')}
+${texts(76,171,'Reconstructed from the oblique render','note')}${texts(447,558,'Plan checked against the elevated render','note')}
 ${measure(project([-d.hullWidth/2,0,0],views.front)[0],project([d.hullWidth/2,0,0],views.front)[0],476,`${d.hullWidth.toFixed(2)} m`)}
 ${measure(nose,tail,476,`${d.hullLength.toFixed(2)} m hull`)}${measure(tip,tail,509,`${(end+muzzle).toFixed(2)} m overall`)}
 <path class="refkey" d="M914 155h26"/>${texts(948,160,'Source landmarks and visible edges','note')}
