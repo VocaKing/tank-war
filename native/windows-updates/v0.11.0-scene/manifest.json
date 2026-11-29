@@ -1,0 +1,36 @@
+{
+  "base": "SteelFront Windows v0.11.0",
+  "format": 1,
+  "files": [
+    {
+      "path": "Config/DefaultEngine.ini",
+      "original": "b066575d1e6fd01841fc0b24f2feff69a0ecb9a680b58a81fc319e20e5023e29",
+      "updated": "2d3f85850671593d9e07af9d437fcb7267ae1417a42d4c99a6499289e23680bb"
+    },
+    {
+      "path": "Scripts/Play-Windows.ps1",
+      "original": "d2aab14208a05e45c85729455878d2a8c0499f6f976c6395507bd7d97173b203",
+      "updated": "fdd48b184ad0f7dec2efc086befde3a0f50c2fc314a7445d08d1928b2e75f117"
+    },
+    {
+      "path": "Scripts/Select-Mission.ps1",
+      "original": "ca42bd64f24553c07deff049e2057b321efb3379ff062805a60e5cf8ad9144ce",
+      "updated": "786e081434f2f116441aad47088867a204488bd73ed2e086145b4a982ae67728"
+    },
+    {
+      "path": "Source/SteelFront/SteelFrontMode.cpp",
+      "original": "e2bcd627a148b36303920837e8c181523ad58b8b137eb5c5637205ba8c010638",
+      "updated": "138dd2676b74b12138615ab60712666401d5eef889916197542478f1514a96a0"
+    },
+    {
+      "path": "Source/SteelFront/SteelFrontMode.h",
+      "original": "dab530ab606b707cc92c4581496a3c2c296844132cfe62bc03ccede3bf13a5fb",
+      "updated": "196ef96872cd9042c335c232706c934b33b8d753ac91da885c0e0ca345a5209b"
+    },
+    {
+      "path": "Source/SteelFront/SteelFrontTrackRender.h",
+      "original": null,
+      "updated": "774dea9ab289b47cf237781f3de44c120e080ca9ec7ee2b1df35680d7ae12593"
+    }
+  ]
+}
