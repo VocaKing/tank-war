@@ -32,10 +32,10 @@ function terrainMaterial(def, quality) {
   };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 splat; attribute vec4 roadDetail; attribute vec2 terrainLight; varying vec2 vTerrainLight; varying vec4 vRoad; varying vec4 vSplat; varying vec3 vWP; varying vec3 vWN;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 splat; attribute vec4 roadDetail; attribute vec3 terrainLight; varying vec3 vTerrainLight; varying vec4 vRoad; varying vec4 vSplat; varying vec3 vWP; varying vec3 vWN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSplat = splat; vRoad = roadDetail; vTerrainLight = terrainLight; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D tA, tB, tC, tD, nA, nB, nC, nD, aA, aB, aC, aD; uniform vec3 tintA, tintB; varying vec2 vTerrainLight; varying vec4 vRoad; varying vec4 vSplat; varying vec3 vWP; varying vec3 vWN; float tAO = 1.0;
+      uniform sampler2D tA, tB, tC, tD, nA, nB, nC, nD, aA, aB, aC, aD; uniform vec3 tintA, tintB; varying vec3 vTerrainLight; varying vec4 vRoad; varying vec4 vSplat; varying vec3 vWP; varying vec3 vWN; float tAO = 1.0;
       const int terrainDetail = TERRAIN_BIOME;
       vec3 surfaceTex(sampler2D t, vec2 world, vec2 dx, vec2 dy, float scale) {
         return textureGrad(t, world * scale, dx * scale, dy * scale).rgb;
@@ -203,7 +203,7 @@ function terrainMaterial(def, quality) {
         tRough = mix(tRough, terrainDetail == 1 ? 0.89 : 0.55, bankWet * 0.85);
         diffuseColor.rgb *= col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(tRough, 0.95, far * 0.5);')
-      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= tAO; reflectedLight.indirectSpecular *= tAO * tAO; reflectedLight.directDiffuse *= mix(1.0, tAO, 0.5) * vTerrainLight.x; reflectedLight.directSpecular *= vTerrainLight.x;')
+      .replace('#include <aomap_fragment>', 'tAO *= vTerrainLight.z; reflectedLight.indirectDiffuse *= tAO; reflectedLight.indirectSpecular *= tAO * tAO; reflectedLight.directDiffuse *= mix(1.0, tAO, 0.5) * vTerrainLight.x; reflectedLight.directSpecular *= vTerrainLight.x;')
       .replace('#include <normal_fragment_maps>', `
         {
           if (resolvedSurface > 0.003) {
@@ -240,7 +240,7 @@ function terrainMaterial(def, quality) {
           #endif
         }`);
   };
-  m.customProgramCacheKey = () => 'terrain10-' + def.id + '-' + quality;
+  m.customProgramCacheKey = () => 'terrain11-' + def.id + '-' + quality;
   return m;
 }
 
@@ -273,6 +273,40 @@ function bakeTerrainSun(terrain, direction, overcast) {
   };
 }
 
+
+// Baked contact AO on the ground (per terrain vertex): soft dark blobs under
+// tree canopies, bushes, rocks and props, plus a skirt along building/wall
+// footprints. Vertex data only — works on Low, no extra sampler or pass.
+function bakeGroundAO(mb) {
+  const t = mb.t, n = t.n, ao = new Float32Array(n * n).fill(1);
+  const blob = (x, z, r, k) => mb.forCells(x, z, r, (c, cx, cz, d) => {
+    if (d > r) return;
+    const f = 1 - d / r;
+    const v = 1 - k * f * f * (3 - 2 * f);
+    if (v < ao[c]) ao[c] = v;
+  });
+  const CAN = { spruce: 3.2, broadleaf: 4.6, oak: 5.0, birch: 3.0, palm: 2.6 };
+  for (const tr of mb.trees) blob(tr.x, tr.z, (CAN[tr.type] || 3.5) * tr.scale, 0.42);
+  for (const b of mb.bushes) blob(b.x, b.z, b.r * 0.75, 0.38);
+  for (const r of mb.rocks) blob(r.x, r.z, r.s * 1.35 + 0.6, 0.45);
+  for (const p of mb.props) if (p.kind !== 'fence') blob(p.x, p.z, p.kind === 'logs' ? 3 : 2.2, 0.35);
+  const rect = (x, z, hw, hd, rot, skirt, k) => {
+    const c = Math.cos(rot), s = Math.sin(rot);
+    mb.forCells(x, z, Math.hypot(hw, hd) + skirt, (cc, cx, cz) => {
+      const dx = cx - x, dz = cz - z;
+      const lx = Math.abs(dx * c - dz * s) - hw, lz = Math.abs(dx * s + dz * c) - hd;
+      const d = Math.max(lx, lz);
+      if (d > skirt) return;
+      const f = d <= 0 ? 1 : 1 - d / skirt;
+      const v = 1 - k * f * f;
+      if (v < ao[cc]) ao[cc] = v;
+    });
+  };
+  for (const b of mb.buildings) rect(b.x, b.z, b.w / 2, b.d / 2, b.rot || 0, 2.6, 0.45);
+  for (const w of mb.walls) rect(w.x, w.z, w.thick / 2, w.len / 2, w.rot, 1.4, 0.35);
+  return ao;
+}
+
 function buildTerrainMeshes(mb, mat, step, refine, exposure) {
   const t = mb.t; const tiles = 7; const per = Math.floor((t.n - 1) / tiles); const group = new THREE.Group(); group.name = 'terrain';
   const lodTiles = [], indexCache = new Map();
@@ -280,15 +314,17 @@ function buildTerrainMeshes(mb, mat, step, refine, exposure) {
     const i0 = tx * per, j0 = ty * per, i1 = tx === tiles - 1 ? t.n - 1 : i0 + per, j1 = ty === tiles - 1 ? t.n - 1 : j0 + per;
     const nx = Math.ceil((i1 - i0) / step) + 1, nz = Math.ceil((j1 - j0) / step) + 1;
     const pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3), spl = new Float32Array(nx * nz * 4), idx = [];
-    const normal = new Float32Array(nx * nz * 3), road = new Float32Array(nx * nz * 4), light = new Float32Array(nx * nz * 2);
+    const normal = new Float32Array(nx * nz * 3), road = new Float32Array(nx * nz * 4), light = new Float32Array(nx * nz * 3);
+    const ao = mb.groundAO;
     let maxY = -Infinity;
     let v = 0;
     for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) {
       const i = Math.min(i1, i0 + a * step), j = Math.min(j1, j0 + b * step), k = j * t.n + i;
       pos[v * 3] = t.i2x(i); pos[v * 3 + 1] = t.h[k]; pos[v * 3 + 2] = t.i2x(j);
       maxY = Math.max(maxY, t.h[k]);
-      light[v * 2] = exposure(pos[v * 3], pos[v * 3 + 2]);
-      light[v * 2 + 1] = 1 - smoothstep(0.03, 1.18, Math.abs(t.h[k] - t.water[k]));
+      light[v * 3] = exposure(pos[v * 3], pos[v * 3 + 2]);
+      light[v * 3 + 1] = 1 - smoothstep(0.03, 1.18, Math.abs(t.h[k] - t.water[k]));
+      light[v * 3 + 2] = ao ? ao[k] : 1;
       col[v * 3] = t.tint[k * 3]; col[v * 3 + 1] = t.tint[k * 3 + 1]; col[v * 3 + 2] = t.tint[k * 3 + 2];
       const il = Math.max(0, i - 1), ir = Math.min(t.n - 1, i + 1);
       const jl = Math.max(0, j - 1), jr = Math.min(t.n - 1, j + 1);
@@ -319,7 +355,7 @@ function buildTerrainMeshes(mb, mat, step, refine, exposure) {
       average(spl, 4, corners, centerSplats);
       average(road, 4, corners, centerRoads);
       average(normal, 3, corners, centerNormals);
-      average(light, 2, corners, centerLights);
+      average(light, 3, corners, centerLights);
       idx.push(p, r, center, r, s, center, s, q, center, q, p, center);
     }
     const append = (base, extra) => {
@@ -331,7 +367,7 @@ function buildTerrainMeshes(mb, mat, step, refine, exposure) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(append(pos, centers), 3)); g.setAttribute('color', new THREE.BufferAttribute(append(col, centerColors), 3)); g.setAttribute('splat', new THREE.BufferAttribute(append(spl, centerSplats), 4));
     g.setAttribute('normal', new THREE.BufferAttribute(append(normal, centerNormals), 3));
     g.setAttribute('roadDetail', new THREE.BufferAttribute(append(road, centerRoads), 4));
-    g.setAttribute('terrainLight', new THREE.BufferAttribute(append(light, centerLights), 2));
+    g.setAttribute('terrainLight', new THREE.BufferAttribute(append(light, centerLights), 3));
     g.setIndex(idx); g.computeBoundingSphere();
     const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; group.add(mesh);
     if (nx <= 2 || nz <= 2) continue;
@@ -567,6 +603,7 @@ export class World {
     if (H) this._loadHdri(renderer, H, quality);
     // terrain
     const tmat = terrainMaterial(def, quality); this.terrainMat = tmat;
+    mb.groundAO = bakeGroundAO(mb);
     const exposure = bakeTerrainSun(mb.t, this.sunDir, H?.overcast);
     this.terrainDetailDistance = quality === 'high' ? 160 : quality === 'medium' ? 112 : 80;
     this.terrainGroup = buildTerrainMeshes(mb, tmat, quality === 'low' ? 2 : 1, quality === 'high', exposure); scene.add(this.terrainGroup);
