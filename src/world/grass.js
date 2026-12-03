@@ -7,8 +7,8 @@ import { foliageShading } from './vegetation.js';
 import { RNG } from '../util.js';
 
 const PRESETS = {
-  village: { layer: 0, dens: 1.0, col: [0.62, 0.68, 0.42], col2: [0.8, 0.74, 0.46], h: 0.46 },
-  forest: { layer: 1, dens: 0.85, col: [0.56, 0.64, 0.38], col2: [0.7, 0.66, 0.4], h: 0.52 },
+  village: { layer: 0, dens: 1.0, col: [0.52, 0.66, 0.38], col2: [0.68, 0.70, 0.40], h: 0.46 },
+  forest: { layer: 1, dens: 0.85, col: [0.50, 0.62, 0.36], col2: [0.64, 0.66, 0.38], h: 0.52 },
   desert: { layer: 1, dens: 0.16, col: [1.15, 0.95, 0.62], col2: [0.95, 0.8, 0.5], h: 0.38 },
 };
 function bladeTexture(biome) {
@@ -96,13 +96,27 @@ export class Grass {
       const h1 = hash(i, j); const x = (i + hash(j, i + 7)) * s, z = (j + hash(i + 3, j - 5)) * s;
       if ((x - camPos.x) ** 2 + (z - camPos.z) ** 2 > R * R) continue;
       const gi = t.x2i(x), gj = t.x2i(z); if (!t.inside(gi, gj)) continue; const k = t.idx(gi, gj);
-      const w = mb.splat[k * 4 + p.layer] * p.dens; if (h1 > w * 1.15 - 0.1) continue;
       if (t.occ[k] === OCC.ROAD || t.occ[k] === OCC.BUILDING || t.occ[k] === OCC.WATER) continue;
+      // Bilinear splat + a little hash breakup so density follows the painted
+      // grass rather than the 2 m heightfield cells.
+      const gx = (x + t.half) / t.res, gz = (z + t.half) / t.res;
+      const ia = Math.floor(gx), ja = Math.floor(gz), fx = gx - ia, fz = gz - ja;
+      const layer = (ii, jj) => {
+        if (!t.inside(ii, jj)) return 0;
+        const kk = t.idx(ii, jj);
+        if (t.occ[kk] === OCC.ROAD || t.occ[kk] === OCC.BUILDING || t.occ[kk] === OCC.WATER) return 0;
+        return mb.splat[kk * 4 + p.layer];
+      };
+      const splat = layer(ia, ja) * (1 - fx) * (1 - fz) + layer(ia + 1, ja) * fx * (1 - fz)
+        + layer(ia, ja + 1) * (1 - fx) * fz + layer(ia + 1, ja + 1) * fx * fz;
+      const w = splat * p.dens * (0.82 + 0.36 * hash(i - 2, j + 5));
+      if (h1 > w * 1.15 - 0.1) continue;
       const y = t.height(x, z); if (t.water[k] > -1e8 && y < t.water[k] + 0.1) continue;
       const growth = hash(i * 3, j * 7);
       const hs = p.h * (0.57 + growth * growth * 0.94) * (0.74 + w * 0.47);
       const spread = p.h * (0.95 + hash(j + 3, i - 9) * 0.81);
-      e.set(0, h1 * 6.28, 0); q.setFromEuler(e);
+      const nrm = t.normal(x, z);
+      e.set(Math.atan2(nrm.z, nrm.y) * 0.4, h1 * 6.28, -Math.atan2(nrm.x, nrm.y) * 0.4); q.setFromEuler(e);
       m.compose(v.set(x, y - 0.031, z), q, sc.set(spread, hs, spread));
       this.mesh.setMatrixAt(n, m);
       const f = hash(i + 11, j + 13); this.colors.setXYZ(n, (c1[0] + (c2[0] - c1[0]) * f) / p.col[0], (c1[1] + (c2[1] - c1[1]) * f) / p.col[1], (c1[2] + (c2[2] - c1[2]) * f) / p.col[2]);
