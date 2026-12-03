@@ -24,6 +24,9 @@ Downloaded at 1K, recompressed to JPEG (q82). Files in public/tex/ (copied to di
 | damaged_plaster | https://polyhaven.com/a/damaged_plaster |
 | rusty_metal_02 | https://polyhaven.com/a/rusty_metal_02 |
 | studio_1k.hdr | https://polyhaven.com/a/studio_small_08 (garage lighting) |
+| kloofendal_48d_partly_cloudy_puresky | https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky (village sky) |
+| kloofendal_overcast_puresky | https://polyhaven.com/a/kloofendal_overcast_puresky (forest sky) |
+| kloofendal_43d_clear_puresky | https://polyhaven.com/a/kloofendal_43d_clear_puresky (desert sky) |
 
 ## Procedural assets (made for this project, no third-party license)
 - Procedural tank geometry, camouflage, track links, wheels, and decal textures.
