@@ -515,7 +515,12 @@ export class World {
     this.envRT = pm.fromScene(envScene, 0, 0.1, 2000); scene.environment = this.envRT.texture; scene.environmentIntensity = 0.7;
     sky2.geometry.dispose(); sky2.material.dispose();
     const fogDen = H ? H.fogDensity : def.fog.density;
-    scene.fog = new THREE.FogExp2(H ? new THREE.Color().setRGB(...H.horizon) : def.fog.color, fogDen);
+    // Mix sky horizon with ground farColor so distant terrain keeps a consistent earth tone
+    // instead of washing out toward a bare puresky horizon (especially the overcast forest).
+    const fogCol = H
+      ? new THREE.Color().setRGB(...H.horizon).lerp(new THREE.Color(...def.farColor), def.id === 'forest' ? 0.42 : 0.28)
+      : new THREE.Color(def.fog.color);
+    scene.fog = new THREE.FogExp2(fogCol, fogDen);
     const sunCol = new THREE.Color().setHSL(0.1, 0.5, def.sun.elevation < 25 ? 0.78 : 0.92);
     const sun = new THREE.DirectionalLight(sunCol, def.sun.elevation < 25 ? 2.8 : 3.3); sun.castShadow = true;
     if (H) { const e = H.sunE; const m = Math.max(...e); sun.color.setRGB(e[0] / m, e[1] / m, e[2] / m); sun.intensity = m; }
