@@ -573,6 +573,18 @@ export class World {
     Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 10, far: 800 });
     sun.shadow.bias = -0.00025; sun.shadow.normalBias = this.shadowTexel * 1.6; if (H && H.overcast) sun.shadow.radius = 6; else sun.shadow.radius = 2;
     scene.add(sun); scene.add(sun.target); this.sun = sun;
+    // High only: wide, low-res far shadow map (zero-intensity light) blended in by atmos.js
+    // once the near map (~88 m) runs out. 1024² keeps the extra pass cheap.
+    if (quality === 'high') {
+      const fs = new THREE.DirectionalLight(0xffffff, 0); fs.castShadow = true;
+      const fm = 1024, FS = 280;
+      fs.shadow.mapSize.set(fm, fm);
+      Object.assign(fs.shadow.camera, { left: -FS, right: FS, top: FS, bottom: -FS, near: 10, far: 1400 });
+      this.farTexel = (2 * FS) / fm;
+      fs.shadow.bias = -0.0006; fs.shadow.normalBias = this.farTexel * 1.4; fs.shadow.radius = 1;
+      fs.shadow.autoUpdate = false; fs.shadow.needsUpdate = true;
+      scene.add(fs); scene.add(fs.target); this.farSun = fs; this._farFrame = 0; this._farAt = null;
+    }
     sunU.uSunDir.value.copy(this.sunDir); sunU.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
     const hemi = new THREE.HemisphereLight(0xbfd4ff, new THREE.Color(...def.farColor).multiplyScalar(1.2), 0.7); scene.add(hemi); this.hemi = hemi;
     // Height fog: haze settles in low ground. Base is the 30th-percentile terrain height.
@@ -765,6 +777,21 @@ export class World {
       s.target.updateMatrixWorld();
     }
     s.shadow.needsUpdate = true;
+    const f = this.farSun;
+    if (f) {
+      const L = this.sunDir;
+      const ground = new THREE.Vector3(target.x, this.terrain.height(target.x, target.z), target.z);
+      const ft = this.farTexel;
+      const fa = Math.round(ground.dot(this._lr) / ft) * ft, fb = Math.round(ground.dot(this._lu) / ft) * ft;
+      const moved = !this._farAt || Math.hypot(target.x - this._farAt.x, target.z - this._farAt.z) > 40;
+      if (moved || ++this._farFrame >= 12) {
+        this._farFrame = 0; this._farAt = { x: target.x, z: target.z };
+        const c = ground.dot(L);
+        const FC = this._lr.clone().multiplyScalar(fa).addScaledVector(this._lu, fb).addScaledVector(L, c);
+        f.target.position.copy(FC); f.position.copy(FC).addScaledVector(L, 700);
+        f.target.updateMatrixWorld(); f.updateMatrixWorld(); f.shadow.needsUpdate = true;
+      }
+    }
   }
   update(dt, time, camPos) {
     if (this.veg.update(dt)) this.invalidateShadows();
@@ -842,6 +869,6 @@ export class World {
     for (const { ring, pole, flag } of this.baseMarkers) {
       ring.material.dispose(); pole.material.dispose(); flag.material.dispose();
     }
-    this.sun.shadow.dispose(); this.envRT.dispose(); this.pm.dispose();
+    this.sun.shadow.dispose(); this.farSun?.shadow.dispose(); this.envRT.dispose(); this.pm.dispose();
   }
 }
