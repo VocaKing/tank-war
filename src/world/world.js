@@ -406,15 +406,22 @@ function buildFarTerrain(mb) {
 }
 
 export const waterTime = { value: 0 };
-function waterMaterial(quality) {
+function waterMaterial(quality, def) {
   const nt = waterNormalTexture();
   const detail = quality !== 'low';
+  const shallow = def.waterShallow || [0.12, 0.16, 0.105];
+  const deep = def.waterDeep || [0.04, 0.08, 0.09];
   const m = new THREE.MeshPhysicalMaterial({
-    color: 0x1d3a3c, roughness: 0.05, transparent: true, opacity: 0.9,
+    color: new THREE.Color(...deep).multiplyScalar(2.8), roughness: 0.045, transparent: true, opacity: 0.9,
     normalMap: nt, ior: 1.33, side: THREE.DoubleSide, forceSinglePass: true,
+    envMapIntensity: quality === 'low' ? 0.85 : 1.28,
   });
+  const uShallow = { value: new THREE.Vector3(...shallow) };
+  const uDeep = { value: new THREE.Vector3(...deep) };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uT = waterTime;
+    sh.uniforms.uShallow = uShallow;
+    sh.uniforms.uDeep = uDeep;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
       attribute float waterDepth;
       attribute vec2 waterFlow;
@@ -431,7 +438,7 @@ function waterMaterial(quality) {
       varying vec2 vWaterFlow;
       varying vec2 vWaterUV;
       varying vec3 vWPw;
-      uniform float uT;`)
+      uniform float uT; uniform vec3 uShallow, uDeep;`)
       .replace('#include <normal_fragment_maps>', `{
         vec2 p = vWPw.xz; float dist = length(vWPw - cameraPosition);
         vec3 n1 = texture2D(normalMap, p / 9.0 - vWaterFlow * (uT * 0.021)).xyz * 2.0 - 1.0;
@@ -454,9 +461,11 @@ function waterMaterial(quality) {
           float across = vWaterUV.y * 22.0;
           float ribbons = 0.5 + 0.5 * sin(across + sin(stream * 0.52) * 1.4);
           float breaks = 0.5 + 0.5 * sin(stream + across * 0.4);
-          float foam = submerged * (1.0 - smoothstep(0.14, 0.48, vWaterDepth))
-                     * smoothstep(0.56, 0.92, ribbons * breaks) * mix(0.32, 1.0, current);
-          vec3 shallows = vec3(0.12, 0.16, 0.105);
+          // Foam starts after a 3.5 cm wet edge and needs a stronger noise peak
+          // so the waterline is not a continuous white rim.
+          float foam = smoothstep(0.035, 0.11, vWaterDepth) * (1.0 - smoothstep(0.16, 0.52, vWaterDepth))
+                     * smoothstep(0.72, 0.95, ribbons * breaks) * mix(0.22, 1.0, current);
+          vec3 shallows = uShallow;
           ${detail ? `
             float crestA = sin(vWPw.x * 2.1 + cos(vWPw.z * 2.6 + uT * 0.24));
             float crestB = sin(vWPw.z * 1.9 - vWPw.x * 1.2 - uT * 0.34);
@@ -464,13 +473,15 @@ function waterMaterial(quality) {
             shallows *= 0.90 + caustic * 0.28;
             float drift = smoothstep(0.82, 0.99, ribbons) * smoothstep(0.68, 0.98, breaks);
             foam += drift * (1.0 - deep) * current * 0.18 * submerged;` : ''}
+          diffuseColor.rgb = mix(diffuseColor.rgb, uDeep * 3.2, deep * 0.55);
           diffuseColor.rgb *= mix(1.25, 0.66, ndv);
           diffuseColor.rgb = mix(diffuseColor.rgb, shallows, (1.0 - deep) * ndv * 0.78);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.43, 0.39), foam * 0.65);
-          diffuseColor.a = mix(0.95, mix(0.52, 0.86, deep), ndv) * submerged;
+          // Steeper fresnel: more see-through in shallows, tighter specular from grazing views.
+          diffuseColor.a = mix(0.96, mix(0.46, 0.88, deep), ndv) * submerged;
         }`);
   };
-  m.customProgramCacheKey = () => detail ? 'detailed-inland-water' : 'low-inland-water';
+  m.customProgramCacheKey = () => (detail ? 'detailed-inland-water2-' : 'low-inland-water2-') + (def.id || 'x');
   return m;
 }
 function buildWater(mb, mat) {
@@ -620,7 +631,7 @@ export class World {
     this.terrainDetailDistance = quality === 'high' ? 160 : quality === 'medium' ? 112 : 80;
     this.terrainGroup = buildTerrainMeshes(mb, tmat, quality === 'low' ? 2 : 1, quality === 'high', exposure); scene.add(this.terrainGroup);
     this.far = buildFarTerrain(mb); scene.add(this.far);
-    this.waterMat = waterMaterial(quality); this.water = buildWater(mb, this.waterMat); scene.add(this.water);
+    this.waterMat = waterMaterial(quality, def); this.water = buildWater(mb, this.waterMat); scene.add(this.water);
     // structures and vegetation
     const st = buildStructures(mb, scene, mb.t); this.colliders = st.colliders; this.decks = st.decks || [];
     this.structureMaterials = st.materials;
