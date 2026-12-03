@@ -13,6 +13,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { Grid2D, OBB } from './terrain.js';
 import { DEG, ridged, smoothstep } from '../util.js';
 import { sharedMediaUrl } from '../media.js';
+import { heightFog, groundBounce, fogSun, fogSunCol } from '../render/atmos.js';
 
 function terrainMaterial(def, quality) {
   const L = def.layers;
@@ -538,6 +539,30 @@ export class World {
     scene.add(sun); scene.add(sun.target); this.sun = sun;
     sunU.uSunDir.value.copy(this.sunDir); sunU.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
     const hemi = new THREE.HemisphereLight(0xbfd4ff, new THREE.Color(...def.farColor).multiplyScalar(1.2), 0.7); scene.add(hemi); this.hemi = hemi;
+    // Height fog: haze settles in low ground. Base is the 30th-percentile terrain height.
+    {
+      const hf = (H && H.heightFog) || [0.03, 0.5, 1.2];
+      const hs = []; const th = mb.t.h;
+      for (let i = 0; i < th.length; i += 97) hs.push(th[i]);
+      hs.sort((a, b) => a - b);
+      heightFog.x = quality === 'low' ? hf[0] * 0.8 : hf[0];
+      heightFog.y = hs[Math.floor(hs.length * 0.3)];
+      heightFog.z = hf[1];
+      scene.fog.density *= hf[2] || 1.2;
+    }
+    // Sun-driven ground bounce so walls and eaves facing away from the sun stay legible.
+    {
+      const ga = (H && H.albedo) || def.albedo || [0.15, 0.18, 0.12];
+      const e = Math.max(0, this.sunDir.y) * sun.intensity * 0.7;
+      groundBounce.x = sun.color.r * e * ga[0];
+      groundBounce.y = sun.color.g * e * ga[1];
+      groundBounce.z = sun.color.b * e * ga[2];
+    }
+    // High-only aerial-perspective glow toward the sun (cheap fog-tint, no extra pass). Off-ish on overcast.
+    fogSun.x = this.sunDir.x; fogSun.y = this.sunDir.y; fogSun.z = this.sunDir.z;
+    fogSun.w = quality === 'high' ? ((H && H.overcast) ? 0.22 : 0.85) : 0;
+    const sc = sun.color;
+    fogSunCol.x = sc.r * 1.15; fogSunCol.y = sc.g * 1.08; fogSunCol.z = sc.b * 0.95;
     this.hdrLoaded = !H; this.exposure = H ? H.exposure : null;
     if (H) this._loadHdri(renderer, H, quality);
     // terrain
@@ -760,6 +785,9 @@ export class World {
   }
   dispose() {
     this.disposed = true;
+    heightFog.x = 0;
+    groundBounce.x = groundBounce.y = groundBounce.z = 0;
+    fogSun.w = 0;
     this.bgTex?.dispose();
     this.earthworkMaterial?.dispose();
     this.grass.dispose(); this.groundDetails.dispose();

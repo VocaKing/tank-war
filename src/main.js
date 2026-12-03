@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import './render/atmos.js';
 import { Garage } from './ui/garage.js';
 import { Menu } from './ui/menu.js';
 import { initPhysics } from './game/physics.js';
