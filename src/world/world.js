@@ -198,6 +198,37 @@ function terrainMaterial(def, quality) {
             tRough = clamp(tRough + grain * 0.19, 0.35, 1.0);
           }
         #endif
+        // Large-scale ground variation (60-250 m patches) so fields are not one flat green/tan.
+        // Reuses the already-bound layer textures at very low frequency: no new samplers.
+        {
+          #ifdef TERRAIN_LOW
+            // Low: reuse the breakup samples already taken above (no extra texture fetches).
+            float m1 = br2, m2 = br, m3 = br;
+          #else
+            float m1 = texture2D(tB, wp / 230.0 + vec2(0.37, 0.11)).g;
+            float m2 = texture2D(tA, wp / 71.0 + vec2(0.63, 0.29)).r;
+            float m3 = texture2D(tC, wp / 17.0 + vec2(0.5, 0.8)).r;
+          #endif
+          float macroPatch = smoothstep(0.22, 0.78, m1 * 0.62 + m2 * 0.38);
+          float meso = smoothstep(0.25, 0.75, m2 * 0.55 + m3 * 0.45);
+          float open = (1.0 - w.w) * (1.0 - steep * 0.6);
+          if (terrainDetail == 0) {
+            // village: lush green <-> sun-dried yellow-olive grass, with worn brown earth patches
+            vec3 lush = vec3(0.86, 1.02, 0.84), dry = vec3(1.16, 1.08, 0.70), earth = vec3(1.12, 0.96, 0.76);
+            col *= mix(lush, dry, macroPatch) * open + (1.0 - open);
+            col *= mix(vec3(1.0), earth, smoothstep(0.62, 0.9, meso) * 0.45 * open);
+          } else if (terrainDetail == 2) {
+            // forest: needle/leaf-litter brown <-> mossy olive
+            vec3 litter = vec3(1.14, 0.98, 0.78), mossy = vec3(0.84, 1.04, 0.74);
+            col *= mix(litter, mossy, macroPatch) * open + (1.0 - open);
+            col *= 0.92 + 0.16 * meso;
+          } else {
+            // desert: pale wind-blown sand <-> darker compacted gravel pans
+            vec3 pale = vec3(1.10, 1.06, 0.98), pan = vec3(0.86, 0.82, 0.76);
+            col *= mix(pale, pan, macroPatch) * open + (1.0 - open);
+            col *= 0.94 + 0.12 * meso;
+          }
+        }
         float bankWet = vTerrainLight.y * mix(0.45, 1.0, smoothstep(0.15, 0.65, br * 0.8 + br2 * 0.3));
         vec3 wetTint = terrainDetail == 1 ? vec3(0.88, 0.75, 0.64) : vec3(0.59, 0.65, 0.52);
         col *= mix(vec3(1.0), wetTint, bankWet);
@@ -241,7 +272,7 @@ function terrainMaterial(def, quality) {
           #endif
         }`);
   };
-  m.customProgramCacheKey = () => 'terrain11-' + def.id + '-' + quality;
+  m.customProgramCacheKey = () => 'terrain12-' + def.id + '-' + quality;
   return m;
 }
 
@@ -397,11 +428,23 @@ function buildFarTerrain(mb) {
     if (inside) h = t.height(x, z) - 25;
     else { const hb = t.height(Math.max(-t.half, Math.min(t.half, x)), Math.max(-t.half, Math.min(t.half, z))); const f = smoothstep(t.half, t.half + 900, edge); h = hb * (1 - f * 0.5) + f * (60 + 160 * ridged(mb.noise, x / 900, z / 900, 4)) - 0.6; }
     pos[v * 3] = x; pos[v * 3 + 1] = h; pos[v * 3 + 2] = z;
-    const fc = def.farColor; col.set([fc[0] * 2.2, fc[1] * 2.2, fc[2] * 2.2], v * 3); uv.set([x / 18, z / 18], v * 2);
+    const fc = def.farColor;
+    // Large-scale tonal variation on the horizon ring so distant hills are not one flat band.
+    const macro = 0.86 + 0.2 * (mb.noise2(x / 520, z / 520) * 0.5 + 0.5) + 0.08 * mb.noise2(x / 170 + 7, z / 170);
+    col.set([fc[0] * 2.2 * macro, fc[1] * 2.2 * macro * (0.98 + 0.03 * macro), fc[2] * 2.2 * macro * 0.97], v * 3); uv.set([x / 18, z / 18], v * 2);
   }
   for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const p = j * n + i; idx.push(p, p + n, p + 1, p + 1, p + n, p + n + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setIndex(idx); g.computeVertexNormals();
+  {
+    const nrm = g.attributes.normal, sd = def.hdri ? new THREE.Vector3(...def.hdri.sunDir).normalize() : new THREE.Vector3(0.5, 0.7, 0.5);
+    for (let v = 0; v < n * n; v++) {
+      const ndl = nrm.getX(v) * sd.x + nrm.getY(v) * sd.y + nrm.getZ(v) * sd.z;
+      const shade = 0.74 + 0.36 * smoothstep(-0.1, 0.95, ndl);
+      for (let c = 0; c < 3; c++) col[v * 3 + c] *= shade;
+    }
+    g.attributes.color.needsUpdate = true;
+  }
   const mat = new THREE.MeshStandardMaterial({ map: pbrTex(def.layers.A, 'diff'), vertexColors: true, roughness: 0.98 });
   const mesh = new THREE.Mesh(g, mat); mesh.name = 'farTerrain'; return mesh;
 }
@@ -476,13 +519,22 @@ function waterMaterial(quality, def) {
             float drift = smoothstep(0.82, 0.99, ribbons) * smoothstep(0.68, 0.98, breaks);
             foam += drift * (1.0 - deep) * current * 0.18 * submerged;` : ''}
           diffuseColor.rgb *= mix(1.25, 0.66, ndv);
+          // Beer-Lambert style depth absorption: red dies first, so deep water turns teal/blue-green
+          // while the shallows keep the warm riverbed tint.
+          float absorb = 1.0 - exp(-max(vWaterDepth, 0.0) * 0.85);
+          vec3 body = diffuseColor.rgb * mix(vec3(1.0), vec3(0.42, 0.86, 0.92), absorb);
+          diffuseColor.rgb = body;
           diffuseColor.rgb = mix(diffuseColor.rgb, shallows, (1.0 - deep) * ndv * 0.78);
+          // Wet shoreline: a narrow dark, slightly warm band right at the waterline (wet mud / pebbles seen through thin water).
+          float shore = smoothstep(-0.02, 0.05, vWaterDepth) * (1.0 - smoothstep(0.05, 0.34, vWaterDepth));
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.58, 0.48), shore * 0.7);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.43, 0.39), foam * 0.65);
           // Steeper fresnel: more see-through in shallows, tighter specular from grazing views.
-          diffuseColor.a = mix(0.95, mix(0.52, 0.86, deep), ndv) * submerged;
+          diffuseColor.a = mix(0.95, mix(0.40, 0.90, deep), ndv) * submerged;
+          diffuseColor.a = mix(diffuseColor.a, max(diffuseColor.a, 0.8), shore);
         }`);
   };
-  m.customProgramCacheKey = () => (detail ? 'detailed-inland-water2-' : 'low-inland-water2-') + (def.id || 'x');
+  m.customProgramCacheKey = () => (detail ? 'detailed-inland-water3-' : 'low-inland-water3-') + (def.id || 'x');
   return m;
 }
 function buildWater(mb, mat) {
