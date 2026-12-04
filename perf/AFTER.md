@@ -56,3 +56,22 @@ HDRI columns:
 - In-match counts are flat across matches, so nothing accumulates per match.
 - The exited Game/Scene stays reachable while in the menu and is collected once the next match starts. Not fixed.
 - The 62 textures left after exit are mostly shared caches (texture cache, garage).
+
+## Follow-up (after 7a87450)
+- **Leak:** `src/ui/hud.js` `destroy()` now clears the HUD's pending timers, nulls its DOM handlers and drops `this.g`.
+  `src/main.js` calls `THREE.Cache.clear()` 1 s after the detailed models finish, because the global cache also kept GLB/HDRI ArrayBuffers alive.
+- **Leak probe after the fix** (village High, 3 matches):
+
+| point | geometries | textures | programs | heap MB | exited Game reachable |
+|---|---|---|---|---|---|
+| in match 1 | 212 | 79 | 90 | 286.7 | – |
+| after exit 1 | 14 | 47 | 27 | 78.6 | no |
+| in match 2 | 264 | 94 | 110 | 272.3 | no |
+| after exit 2 | 14 | 62 | 47 | 63.7 | no |
+| in match 3 | 264 | 94 | 110 | 271.4 | no |
+| after exit 3 | 14 | 62 | 47 | 62.5 | no |
+
+  Before the fix, heap after exit was about 284 MB and the exited Game was reachable. Now heap after exit is 63–79 MB and no exited Game is reachable.
+  The first match shows lower counts (212 / 79) because the probe snapshot ran before the 2k upgrades finished.
+- **GPU-tier preset smoke test** (menu, SwiftShader): with no saved `tw_q`, detected tier `low` and menu quality `low`. With saved `tw_q=high`, menu quality stays `high`.
+- **Not re-run:** the A/B load/battle benchmark after these two follow-up changes. They only affect exit cleanup and menu defaults.
