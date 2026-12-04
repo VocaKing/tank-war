@@ -14,6 +14,7 @@ import { Grid2D, OBB } from './terrain.js';
 import { DEG, ridged, smoothstep } from '../util.js';
 import { sharedMediaUrl } from '../media.js';
 import { heightFog, groundBounce, fogSun, fogSunCol } from '../render/atmos.js';
+import { setWallSkyFill } from './buildings.js';
 
 function terrainMaterial(def, quality) {
   const L = def.layers;
@@ -53,6 +54,11 @@ function terrainMaterial(def, quality) {
         vec3 q = fract(p.xyx * vec3(0.1031, 0.0997, 0.0973));
         q += dot(q, q.yzx + 33.33);
         return fract((q.x + q.y) * q.z);
+      }
+      float twVN(vec2 p) {
+        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        float a = fieldHash(i), b = fieldHash(i + vec2(1.0, 0.0)), c = fieldHash(i + vec2(0.0, 1.0)), d = fieldHash(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
       }`)
       .replace('#include <map_fragment>', `
         float camD = length(vWP - cameraPosition); float far = smoothstep(25.0, 140.0, camD);
@@ -197,6 +203,42 @@ function terrainMaterial(def, quality) {
             tRough = clamp(tRough + grain * 0.19, 0.35, 1.0);
           }
         #endif
+        // Large-scale ground variation: procedural value noise (the layer textures are nearly flat at
+        // low frequency, so sampling them at large scale produced no visible patches).
+        {
+          vec2 q = wp + vec2(twVN(wp / 420.0 + 3.1), twVN(wp / 390.0 + 17.7)) * 110.0;
+          float nBig = twVN(q / 260.0) * 0.68 + twVN(q / 110.0 + 11.3) * 0.32;
+          nBig = clamp((nBig - 0.5) * 1.9 + 0.5, 0.0, 1.0);
+          float nMed = twVN(wp / 38.0 + 5.7) * 0.6 + twVN(wp / 16.0 + 2.2) * 0.4;
+          float nEarth = twVN(q / 140.0 + 41.0) * 0.7 + twVN(wp / 55.0 + 9.1) * 0.3;
+          nEarth = clamp((nEarth - 0.5) * 1.7 + 0.5, 0.0, 1.0);
+          float macroPatch = smoothstep(0.36, 0.64, nBig);
+          float open = (1.0 - w.w) * (1.0 - steep * 0.6);
+          if (terrainDetail == 0) {
+            // village: lush green <-> sun-dried yellow-olive grass, with worn brown earth patches
+            vec3 lush = vec3(0.58, 1.00, 0.56), dry = vec3(1.45, 1.22, 0.42), earth = vec3(1.35, 0.98, 0.55);
+            col *= mix(vec3(1.0), mix(lush, dry, macroPatch), open);
+            float e = smoothstep(0.56, 0.72, nEarth) * open;
+            col = mix(col, col * earth + vec3(0.045, 0.026, 0.008), e * 0.85);
+            col *= 0.93 + 0.14 * nMed;
+          } else if (terrainDetail == 2) {
+            // forest: needle/leaf-litter brown <-> mossy olive, with darker damp hollows
+            vec3 litter = vec3(1.28, 1.02, 0.66), mossy = vec3(0.72, 1.02, 0.66);
+            col *= mix(vec3(1.0), mix(litter, mossy, macroPatch), open);
+            col *= 0.86 + 0.28 * nMed * open + (1.0 - open);
+          } else {
+            // desert: pale wind-blown sand <-> darker compacted gravel/ochre pans
+            vec3 pale = vec3(1.30, 1.22, 1.04), pan = vec3(0.56, 0.50, 0.43);
+            col *= mix(vec3(1.0), mix(pale, pan, macroPatch), open);
+            float ochre = smoothstep(0.50, 0.70, nEarth) * open;
+            col *= mix(vec3(1.0), vec3(1.22, 0.84, 0.50), ochre * 0.9);
+            // broad dune-field brightness drift (~300 m) separates sun-bleached flats from darker gravel
+            float duneDrift = twVN(q / 140.0 + 23.0) * 0.65 + twVN(wp / 60.0 + 31.0) * 0.35;
+            duneDrift = clamp((duneDrift - 0.5) * 1.8 + 0.5, 0.0, 1.0);
+            col *= mix(1.0, 0.76 + 0.48 * duneDrift, open);
+            col *= 0.92 + 0.16 * nMed;
+          }
+        }
         float bankWet = vTerrainLight.y * mix(0.45, 1.0, smoothstep(0.15, 0.65, br * 0.8 + br2 * 0.3));
         vec3 wetTint = terrainDetail == 1 ? vec3(0.88, 0.75, 0.64) : vec3(0.59, 0.65, 0.52);
         col *= mix(vec3(1.0), wetTint, bankWet);
@@ -240,7 +282,7 @@ function terrainMaterial(def, quality) {
           #endif
         }`);
   };
-  m.customProgramCacheKey = () => 'terrain11-' + def.id + '-' + quality;
+  m.customProgramCacheKey = () => 'terrain16-' + def.id + '-' + quality;
   return m;
 }
 
@@ -396,12 +438,58 @@ function buildFarTerrain(mb) {
     if (inside) h = t.height(x, z) - 25;
     else { const hb = t.height(Math.max(-t.half, Math.min(t.half, x)), Math.max(-t.half, Math.min(t.half, z))); const f = smoothstep(t.half, t.half + 900, edge); h = hb * (1 - f * 0.5) + f * (60 + 160 * ridged(mb.noise, x / 900, z / 900, 4)) - 0.6; }
     pos[v * 3] = x; pos[v * 3 + 1] = h; pos[v * 3 + 2] = z;
-    const fc = def.farColor; col.set([fc[0] * 2.2, fc[1] * 2.2, fc[2] * 2.2], v * 3); uv.set([x / 18, z / 18], v * 2);
+    const fc = def.farColor;
+    // Large-scale tonal variation on the horizon ring so distant hills are not one flat band.
+    const macro = 0.86 + 0.2 * (mb.noise2(x / 520, z / 520) * 0.5 + 0.5) + 0.08 * mb.noise2(x / 170 + 7, z / 170);
+    // Vegetation/rock bands along the ridge: greener wooded lower slopes vs barer rocky crests.
+    const veg = mb.noise2(x / 240 + 3.3, z / 240 - 1.7) * 0.5 + 0.5;
+    const alt = inside ? 0 : smoothstep(t.half, t.half + 900, edge) * ridged(mb.noise, x / 900, z / 900, 4);
+    const rocky = smoothstep(0.35, 0.85, alt * 0.7 + veg * 0.45);
+    const tr = macro * (1.0 + 0.16 * rocky - 0.10 * (1.0 - veg));
+    const tg = macro * (1.0 - 0.02 * rocky + 0.04 * veg);
+    const tb = macro * (1.0 - 0.14 * rocky + 0.06 * (1.0 - veg));
+    col.set([fc[0] * 2.2 * tr, fc[1] * 2.2 * tg, fc[2] * 2.2 * tb], v * 3); uv.set([x / 18, z / 18], v * 2);
   }
   for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const p = j * n + i; idx.push(p, p + n, p + 1, p + 1, p + n, p + n + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setIndex(idx); g.computeVertexNormals();
+  {
+    const nrm = g.attributes.normal, sd = def.hdri ? new THREE.Vector3(...def.hdri.sunDir).normalize() : new THREE.Vector3(0.5, 0.7, 0.5);
+    for (let v = 0; v < n * n; v++) {
+      const ndl = nrm.getX(v) * sd.x + nrm.getY(v) * sd.y + nrm.getZ(v) * sd.z;
+      // Stronger lit/shadowed slope contrast so the ridge line reads as 3D form through the haze.
+      const lit = smoothstep(-0.05, 0.9, ndl);
+      const shade = 0.36 + 1.00 * lit;
+      // shadowed faces go cooler/bluer, sunlit faces slightly warmer: atmospheric form on the ridge
+      const cool = 1.0 - lit;
+      col[v * 3] *= shade * (1.0 - 0.10 * cool);
+      col[v * 3 + 1] *= shade * (1.0 - 0.03 * cool);
+      col[v * 3 + 2] *= shade * (1.0 + 0.10 * cool);
+    }
+    g.attributes.color.needsUpdate = true;
+  }
   const mat = new THREE.MeshStandardMaterial({ map: pbrTex(def.layers.A, 'diff'), vertexColors: true, roughness: 0.98 });
+  // Aerial perspective on the horizon ring: keep some haze for depth, but let less of it land on the
+  // hill ring so its lit/shadowed slopes and ridge silhouette stay readable (no extra pass).
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `
+      #ifdef USE_FOG
+        #ifdef FOG_EXP2
+          float twDenF = fogDensity;
+          if ( twHFog.x > 0.0 ) {
+            float kF = twHFog.x; float tF = kF * vTwFogV.y;
+            float camFF = exp( clamp( - kF * ( cameraPosition.y - twHFog.y ), -12.0, 2.0 ) );
+            float rayF = abs( tF ) > 1e-3 ? ( 1.0 - exp( - tF ) ) / tF : 1.0 - 0.5 * tF;
+            twDenF = fogDensity * ( twHFog.z + ( 1.0 - twHFog.z ) * camFF * rayF );
+          }
+          float fogFactorF = ( 1.0 - exp( - twDenF * twDenF * vFogDepth * vFogDepth ) ) * 0.22;
+          gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactorF );
+        #else
+          #include <fog_fragment>
+        #endif
+      #endif`);
+  };
+  mat.customProgramCacheKey = () => 'far-terrain-haze3';
   const mesh = new THREE.Mesh(g, mat); mesh.name = 'farTerrain'; return mesh;
 }
 
@@ -414,7 +502,7 @@ function waterMaterial(quality, def) {
   const m = new THREE.MeshPhysicalMaterial({
     // waterDeep is sRGB (same as the old 0x1d3a3c hex). Passing r,g,b without a
     // color space would treat them as linear and make the river look like a pale pool.
-    color: new THREE.Color().setRGB(...deep, THREE.SRGBColorSpace), roughness: 0.05, transparent: true, opacity: 0.9,
+    color: new THREE.Color().setRGB(...deep, THREE.SRGBColorSpace), roughness: 0.5, transparent: true, opacity: 0.9,
     normalMap: nt, ior: 1.33, side: THREE.DoubleSide, forceSinglePass: true,
   });
   const uShallow = { value: new THREE.Vector3(...shallow) };
@@ -449,7 +537,7 @@ function waterMaterial(quality, def) {
           vec3 n2 = texture2D(normalMap, p / 3.1 - (vWaterFlow * 0.038 + vec2(-0.007, 0.005)) * uT).xyz * 2.0 - 1.0;
           slope += n2.xy * 0.42 * (1.0 - smoothstep(20.0, 120.0, dist));` : ''}
         float fade = 1.0 - smoothstep(40.0, 400.0, dist) * 0.7;
-        vec2 s = slope * 0.34 * fade;
+        vec2 s = slope * 0.2 * fade;
         normal = normalize((viewMatrix * vec4(s.x, 1.0, s.y, 0.0)).xyz);
       }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -474,14 +562,40 @@ function waterMaterial(quality, def) {
             shallows *= 0.90 + caustic * 0.28;
             float drift = smoothstep(0.82, 0.99, ribbons) * smoothstep(0.68, 0.98, breaks);
             foam += drift * (1.0 - deep) * current * 0.18 * submerged;` : ''}
-          diffuseColor.rgb *= mix(1.25, 0.66, ndv);
-          diffuseColor.rgb = mix(diffuseColor.rgb, shallows, (1.0 - deep) * ndv * 0.78);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.43, 0.39), foam * 0.65);
-          // Steeper fresnel: more see-through in shallows, tighter specular from grazing views.
-          diffuseColor.a = mix(0.95, mix(0.52, 0.86, deep), ndv) * submerged;
-        }`);
+          // Depth gradient on top of the lit material colour (keeps the original brightness):
+          // lighter, clearer green shallows near the banks, darker teal mid-channel.
+          float dd = max(vWaterDepth, 0.0);
+          float deepW = smoothstep(0.2, 2.4, dd);
+          vec3 shallowTint = vec3(3.4, 3.0, 1.7);
+          vec3 deepTint = vec3(1.05, 1.25, 1.35);
+          diffuseColor.rgb *= mix(1.6, 1.1, ndv);
+          diffuseColor.rgb *= mix(shallowTint, deepTint, deepW);
+          ${detail ? `diffuseColor.rgb *= 0.95 + caustic * 0.14 * (1.0 - deepW);` : ''}
+          // Wet shoreline: dark warm wet-mud band right at the waterline, visible against the lighter shallows.
+          float shore = smoothstep(-0.02, 0.03, dd) * (1.0 - smoothstep(0.05, 0.45, dd));
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.36, 0.27), shore * 0.85);
+          // foam: thin pale broken line just inside the wet band
+          float foamLine = smoothstep(0.04, 0.10, dd) * (1.0 - smoothstep(0.14, 0.38, dd))
+                         * smoothstep(0.40, 0.80, ribbons * 0.6 + breaks * 0.4);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.58, 0.52), max(foam * 0.35, foamLine * 0.3));
+          // Shallows clearer (bed shows), deep opaque.
+          diffuseColor.a = mix(0.72, 0.95, deepW) * submerged;
+          diffuseColor.a = mix(diffuseColor.a, max(diffuseColor.a, 0.88), shore);
+        }`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      {
+        // Soften sky/sun reflections: less at grazing angles, rougher look, so the body colour and
+        // depth gradient stay visible instead of being covered by white ripple streaks.
+        float ndvL = abs(dot(normalize(cameraPosition - vWPw), vec3(0.0, 1.0, 0.0)));
+        // Soft sky fill at grazing angles (broad, not ripple-streaked) so distant water keeps the
+        // light silvery tone of reflected sky without the blown white streaks of a mirror surface.
+        float fresW = pow(1.0 - ndvL, 2.5);
+        reflectedLight.indirectDiffuse += vec3(0.30, 0.34, 0.37) * fresW;
+        reflectedLight.indirectSpecular *= 0.8;
+        reflectedLight.directSpecular *= 0.45;
+      }`);
   };
-  m.customProgramCacheKey = () => (detail ? 'detailed-inland-water2-' : 'low-inland-water2-') + (def.id || 'x');
+  m.customProgramCacheKey = () => (detail ? 'detailed-inland-water10-' : 'low-inland-water10-') + (def.id || 'x');
   return m;
 }
 function buildWater(mb, mat) {
@@ -622,6 +736,8 @@ export class World {
     fogSun.w = quality === 'high' ? ((H && H.overcast) ? 0.22 : 0.85) : 0;
     const sc = sun.color;
     fogSunCol.x = sc.r * 1.15; fogSunCol.y = sc.g * 1.08; fogSunCol.z = sc.b * 0.95;
+    // Sky fill for vertical building walls (see buildings.js). Uses the HDRI horizon colour.
+    setWallSkyFill(new THREE.Color().setRGB(...((H && H.horizon) || [0.5, 0.55, 0.62])), H && H.overcast ? 0.55 : 0.42);
     this.hdrLoaded = !H; this.exposure = H ? H.exposure : null;
     if (H) this._loadHdri(renderer, H, quality);
     // terrain
@@ -880,6 +996,7 @@ export class World {
     heightFog.x = 0;
     groundBounce.x = groundBounce.y = groundBounce.z = 0;
     fogSun.w = 0;
+    setWallSkyFill(new THREE.Color(0, 0, 0), 0);
     this.bgTex?.dispose();
     this.earthworkMaterial?.dispose();
     this.grass.dispose(); this.groundDetails.dispose();

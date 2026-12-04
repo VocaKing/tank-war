@@ -64,26 +64,56 @@ function archedOpening(width, height, frame) {
 
 const WEATHERED = ['stone', 'castle', 'brick', 'plaster', 'damaged', 'wood'];
 
-function weatherMasonry(material, mapId) {
+// Per-material albedo lift (linear). plastered_stone_wall is a very dark scan (linear mean ~0.05),
+// so village stone walls read as near-black even in sun; ground bounce is scaled by that albedo and
+// cannot lift them. Gain is applied to the albedo only, before lighting.
+const WALL_GAIN = {
+  stone: [5.2, 5.3, 6.3], castle: [2.9, 2.95, 3.3], brick: [1.12, 1.1, 1.08],
+  plaster: [1.9, 1.8, 1.65], damaged: [1.1, 1.08, 1.05], wood: [1.0, 1.0, 1.0],
+};
+const wallSky = { value: new THREE.Color(0, 0, 0) };
+export function setWallSkyFill(color, strength) { wallSky.value.copy(color).multiplyScalar(strength); }
+
+function weatherMasonry(material, mapId, key) {
   const strength = mapId === 'desert' ? 0.22 : mapId === 'forest' ? 0.36 : 0.30;
+  const gain = WALL_GAIN[key] || [1, 1, 1];
   material.onBeforeCompile = shader => {
     shader.uniforms.wallWeathering = { value: strength };
+    shader.uniforms.wallGain = { value: new THREE.Vector3(...gain) };
+    shader.uniforms.twWallSky = wallSky;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float floorHeight; varying vec3 vWallExposure;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWallExposure = vec3(position.x, position.y - floorHeight, position.z);');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float wallWeathering; varying vec3 vWallExposure;')
+      .replace('#include <common>', '#include <common>\nuniform float wallWeathering; uniform vec3 wallGain; uniform vec3 twWallSky; varying vec3 vWallExposure;')
       .replace('#include <map_fragment>', `#include <map_fragment>
+        diffuseColor.rgb *= wallGain;
         float wallAcross = vWallExposure.x * 0.72 + vWallExposure.z * 0.68;
         float mottling = sin(wallAcross * 5.4 + sin(wallAcross * 1.33) * 1.8);
         float splashHeight = 0.9 + mottling * 0.22;
         float damp = 1.0 - smoothstep(0.04, splashHeight, vWallExposure.y);
         float streak = smoothstep(0.27, 0.9, mottling) * 0.11 * (1.0 - damp);
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.88, 0.83, 0.67), damp * 0.68);
-        diffuseColor.rgb *= 1.0 - wallWeathering * (damp + streak);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - damp * 0.14;');
+        diffuseColor.rgb *= 1.0 - wallWeathering * (damp + streak);
+        // Large blotchy limewash / plaster tone variation (uses the wall's own albedo luminance as noise).
+        float twLum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+        float twPatch = sin(vWallExposure.x * 0.83 + vWallExposure.z * 0.57 + twLum * 5.0) * sin(vWallExposure.y * 0.61 - vWallExposure.z * 0.39 + 1.7);
+        diffuseColor.rgb *= 1.0 + 0.07 * twPatch;
+        // Rain streaks running down from the eaves / sills.
+        float twRun = smoothstep(0.55, 0.95, sin(wallAcross * 2.3 + 0.7) * 0.5 + 0.5) * smoothstep(0.6, 4.5, vWallExposure.y) * (1.0 - damp);
+        diffuseColor.rgb *= 1.0 - 0.10 * twRun;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - damp * 0.14;')
+      // Sky fill for vertical masonry: walls facing away from the sun see mostly sky, but the
+      // pure-sky probe's lower hemisphere is a dark ground fill. Add a view-independent sky
+      // irradiance on vertical faces (scaled by the wall albedo, so it stays a lighting term).
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        #if defined( RE_IndirectDiffuse )
+        { vec3 twWNv = inverseTransformDirection( normal, viewMatrix );
+          float twVert = 1.0 - twWNv.y * twWNv.y;
+          reflectedLight.indirectDiffuse += twWallSky * twVert * BRDF_Lambert( material.diffuseColor ); }
+        #endif`);
   };
-  material.customProgramCacheKey = () => 'structure-weathering';
+  material.customProgramCacheKey = () => 'structure-weathering3';
 }
 
 export function buildingMaterials(mapId) {
@@ -112,7 +142,11 @@ export function buildingMaterials(mapId) {
     burnt: new THREE.MeshStandardMaterial({ color: 0x1a1714, roughness: 1, transparent: true, opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide }),
     paintwhite: new THREE.MeshStandardMaterial({ color: 0xd8d4c8, roughness: 0.85 }),
   };
-  for (const key of WEATHERED) weatherMasonry(M[key], mapId);
+  for (const key of WEATHERED) weatherMasonry(M[key], mapId, key);
+  // clay_plaster's normal map carries a strong diagonal weave that reads as a herringbone pattern on
+  // big desert walls; tone it down so the adobe reads as smooth mud plaster.
+  M.plaster.normalScale.set(0.45, 0.45);
+  M.damaged.normalScale.set(0.7, 0.7);
   return M;
 }
 

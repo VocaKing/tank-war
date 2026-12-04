@@ -18,25 +18,32 @@ function bladeTexture(biome) {
   const ctx = canvas.getContext('2d');
   const random = new RNG(biome === 'desert' ? 91 : biome === 'forest' ? 63 : 44);
   const dry = biome === 'desert';
-  const amount = dry ? 36 : 62;
+  const amount = dry ? 60 : 130;
   for (let i = 0; i < amount; i++) {
-    const x = random.range(17, size - 17);
+    const x = random.range(8, size - 8);
     const base = size - random.range(0, 15);
     const height = size * random.range(0.30, 0.88);
     const lean = (x - size / 2) * 0.20 + random.range(-31, 31);
-    const width = random.range(1.12, 2.92);
+    const width = random.range(1.3, 3.8);
     const hue = dry ? random.range(33, 51) : random.range(65, 99);
     const sat = dry ? random.range(23, 37) : random.range(32, 53);
-    const value = random.range(30, 52);
+    const value = random.range(26, 58);
     const blade = ctx.createLinearGradient(x, base, x + lean, base - height);
     blade.addColorStop(0, `hsl(${hue},${sat}%,${value * 0.58}%)`);
     blade.addColorStop(0.68, `hsl(${hue},${sat}%,${value}%)`);
     blade.addColorStop(1, `hsl(${hue - 6},${sat * 0.86}%,${value * 1.18}%)`);
     ctx.fillStyle = blade;
+    const tipX = x + lean, tipY = base - height;
     ctx.beginPath(); ctx.moveTo(x - width, base);
-    ctx.quadraticCurveTo(x + lean * 0.28 - width, base - height * 0.62, x + lean, base - height);
-    ctx.quadraticCurveTo(x + lean * 0.28 + width, base - height * 0.64, x + width, base);
+    ctx.quadraticCurveTo(x + lean * 0.28 - width * 0.8, base - height * 0.62, tipX, tipY);
+    ctx.quadraticCurveTo(x + lean * 0.28 + width * 0.55, base - height * 0.6, x + width * 0.8, base);
+    ctx.closePath();
     ctx.fill();
+    // dry / yellowed blade tips on some blades
+    if (!dry && i % 5 == 2) {
+      ctx.strokeStyle = `hsla(${hue - 22},${sat * 0.8}%,${Math.min(70, value * 1.35)}%,0.55)`; ctx.lineWidth = Math.max(0.8, width * 0.45);
+      ctx.beginPath(); ctx.moveTo(x + lean * 0.55, base - height * 0.72); ctx.quadraticCurveTo(x + lean * 0.8, base - height * 0.86, tipX, tipY); ctx.stroke();
+    }
 
     // A few pale seed heads break up the silhouette without extra geometry.
     if (i % (dry ? 7 : 11) === 0) {
@@ -58,12 +65,18 @@ function hash(i, j) { let h = (i * 374761393 + j * 668265263) | 0; h = (h ^ (h >
 export class Grass {
   constructor(scene, mb, quality, windUniform) {
     this.mb = mb; this.t = mb.t; this.p = PRESETS[mb.def.id] || PRESETS.village;
-    this.radius = quality === 'high' ? 62 : quality === 'medium' ? 40 : 0; this.spacing = quality === 'high' ? 0.95 : 1.15;
+    this.radius = quality === 'high' ? 62 : quality === 'medium' ? 40 : 0; this.spacing = quality === 'high' ? 0.82 : 1.15;
+    this.high = quality === 'high';
     if (!this.radius) return;
     const geo = new THREE.BufferGeometry(); const pos = [], uv = [], nrm = [];
     for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI; const cx = Math.cos(a) * 0.5, cz = Math.sin(a) * 0.5;
       const q = [[-cx, 0, -cz, 0, 0], [cx, 0, cz, 1, 0], [cx, 1, cz, 1, 1], [-cx, 1, -cz, 0, 1]];
-      for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(q[i][0], q[i][1], q[i][2]); uv.push(q[i][3], q[i][4]); nrm.push(0, 1, 0); } }
+      // Outward-facing, upward-biased normals per card so neighbouring cards in a clump catch the
+      // sun differently (rounded volume) instead of every card being lit like flat ground.
+      const nx = -cz, nz = cx;
+      for (const i of [0, 1, 2, 0, 2, 3]) { const top = q[i][1] > 0.5;
+        pos.push(q[i][0], q[i][1], q[i][2]); uv.push(q[i][3], q[i][4]);
+        const nv = new THREE.Vector3(nx * (top ? 0.7 : 0.15), 1.0, nz * (top ? 0.7 : 0.15)).normalize(); nrm.push(nv.x, nv.y, nv.z); } }
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
     const mat = new THREE.MeshStandardMaterial({ map: bladeTexture(mb.def.id), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9, color: new THREE.Color(...this.p.col) });
     const R = this.radius;
@@ -76,10 +89,22 @@ export class Grass {
           transformed.y *= fade;
           float gust = 0.6 + 0.4 * sin(uWind * 0.35 + ip.x * 0.02 + ip.z * 0.015);
           transformed.x += sin(uWind * 2.1 + ph) * 0.13 * position.y * position.y * gust; transformed.z += cos(uWind * 1.7 + ph) * 0.09 * position.y * position.y * gust;`);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= mix(0.42, 1.08, smoothstep(0.0, 0.8, vMapUv.y));');
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vTwClump;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          // slight arc: blades bend outward toward the tip so clumps are not flat vertical cards
+          float twArc = position.y * position.y;
+          transformed.x += (position.x) * 0.22 * twArc; transformed.z += (position.z) * 0.22 * twArc;
+          vTwClump = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTwClump;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          diffuseColor.rgb *= mix(0.42, 1.08, smoothstep(0.0, 0.8, vMapUv.y));
+          // per-clump tone: some tufts lush green, some dry straw, plus a soft tip brightening
+          vec3 twLush = vec3(0.88, 1.04, 0.86), twDry = vec3(1.22, 1.10, 0.70);
+          diffuseColor.rgb *= mix(twLush, twDry, smoothstep(0.35, 0.95, vTwClump));
+          diffuseColor.rgb *= 0.94 + 0.12 * vTwClump;`);
       foliageShading(sh, 0.06, 0.6, 'vMapUv.y');
     };
-    mat.customProgramCacheKey = () => 'grass5';
+    mat.customProgramCacheKey = () => 'grass7';
     const max = Math.ceil((Math.PI * R * R) / (this.spacing * this.spacing) * 1.05);
     this.mesh = new THREE.InstancedMesh(geo, mat, max); this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.castShadow = false;
     this.colors = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3); this.mesh.instanceColor = this.colors;
@@ -113,8 +138,8 @@ export class Grass {
       if (h1 > w * 1.15 - 0.1) continue;
       const y = t.height(x, z); if (t.water[k] > -1e8 && y < t.water[k] + 0.1) continue;
       const growth = hash(i * 3, j * 7);
-      const hs = p.h * (0.57 + growth * growth * 0.94) * (0.74 + w * 0.47);
-      const spread = p.h * (0.95 + hash(j + 3, i - 9) * 0.81);
+      const hs = p.h * (0.57 + growth * growth * 0.94) * (0.74 + w * 0.47) * (this.high ? 1.2 : 1.0);
+      const spread = p.h * (0.95 + hash(j + 3, i - 9) * 0.81) * (this.high ? 1.35 : 1.0);
       const nrm = t.normal(x, z);
       e.set(Math.atan2(nrm.z, nrm.y) * 0.4, h1 * 6.28, -Math.atan2(nrm.x, nrm.y) * 0.4); q.setFromEuler(e);
       m.compose(v.set(x, y - 0.031, z), q, sc.set(spread, hs, spread));
