@@ -94,7 +94,14 @@ function weatherMasonry(material, mapId, key) {
         float damp = 1.0 - smoothstep(0.04, splashHeight, vWallExposure.y);
         float streak = smoothstep(0.27, 0.9, mottling) * 0.11 * (1.0 - damp);
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.88, 0.83, 0.67), damp * 0.68);
-        diffuseColor.rgb *= 1.0 - wallWeathering * (damp + streak);`)
+        diffuseColor.rgb *= 1.0 - wallWeathering * (damp + streak);
+        // Large blotchy limewash / plaster tone variation (uses the wall's own albedo luminance as noise).
+        float twLum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+        float twPatch = sin(vWallExposure.x * 0.83 + vWallExposure.z * 0.57 + twLum * 5.0) * sin(vWallExposure.y * 0.61 - vWallExposure.z * 0.39 + 1.7);
+        diffuseColor.rgb *= 1.0 + 0.07 * twPatch;
+        // Rain streaks running down from the eaves / sills.
+        float twRun = smoothstep(0.55, 0.95, sin(wallAcross * 2.3 + 0.7) * 0.5 + 0.5) * smoothstep(0.6, 4.5, vWallExposure.y) * (1.0 - damp);
+        diffuseColor.rgb *= 1.0 - 0.10 * twRun;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - damp * 0.14;')
       // Sky fill for vertical masonry: walls facing away from the sun see mostly sky, but the
       // pure-sky probe's lower hemisphere is a dark ground fill. Add a view-independent sky
@@ -106,7 +113,7 @@ function weatherMasonry(material, mapId, key) {
           reflectedLight.indirectDiffuse += twWallSky * twVert * BRDF_Lambert( material.diffuseColor ); }
         #endif`);
   };
-  material.customProgramCacheKey = () => 'structure-weathering2';
+  material.customProgramCacheKey = () => 'structure-weathering3';
 }
 
 export function buildingMaterials(mapId) {
@@ -136,6 +143,10 @@ export function buildingMaterials(mapId) {
     paintwhite: new THREE.MeshStandardMaterial({ color: 0xd8d4c8, roughness: 0.85 }),
   };
   for (const key of WEATHERED) weatherMasonry(M[key], mapId, key);
+  // clay_plaster's normal map carries a strong diagonal weave that reads as a herringbone pattern on
+  // big desert walls; tone it down so the adobe reads as smooth mud plaster.
+  M.plaster.normalScale.set(0.45, 0.45);
+  M.damaged.normalScale.set(0.7, 0.7);
   return M;
 }
 
