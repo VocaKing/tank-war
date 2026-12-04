@@ -410,11 +410,12 @@ function waterMaterial(quality, def) {
   const nt = waterNormalTexture();
   const detail = quality !== 'low';
   const shallow = def.waterShallow || [0.12, 0.16, 0.105];
-  const deep = def.waterDeep || [0.04, 0.08, 0.09];
+  const deep = def.waterDeep || [0.114, 0.227, 0.235];
   const m = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(...deep).multiplyScalar(2.8), roughness: 0.045, transparent: true, opacity: 0.9,
+    // waterDeep is sRGB (same as the old 0x1d3a3c hex). Passing r,g,b without a
+    // color space would treat them as linear and make the river look like a pale pool.
+    color: new THREE.Color().setRGB(...deep, THREE.SRGBColorSpace), roughness: 0.05, transparent: true, opacity: 0.9,
     normalMap: nt, ior: 1.33, side: THREE.DoubleSide, forceSinglePass: true,
-    envMapIntensity: quality === 'low' ? 0.85 : 1.12,
   });
   const uShallow = { value: new THREE.Vector3(...shallow) };
   const uDeep = { value: new THREE.Vector3(...deep) };
@@ -473,12 +474,11 @@ function waterMaterial(quality, def) {
             shallows *= 0.90 + caustic * 0.28;
             float drift = smoothstep(0.82, 0.99, ribbons) * smoothstep(0.68, 0.98, breaks);
             foam += drift * (1.0 - deep) * current * 0.18 * submerged;` : ''}
-          diffuseColor.rgb = mix(diffuseColor.rgb, uDeep * 3.2, deep * 0.55);
           diffuseColor.rgb *= mix(1.25, 0.66, ndv);
           diffuseColor.rgb = mix(diffuseColor.rgb, shallows, (1.0 - deep) * ndv * 0.78);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.43, 0.39), foam * 0.65);
           // Steeper fresnel: more see-through in shallows, tighter specular from grazing views.
-          diffuseColor.a = mix(0.96, mix(0.56, 0.90, deep), ndv) * submerged;
+          diffuseColor.a = mix(0.95, mix(0.52, 0.86, deep), ndv) * submerged;
         }`);
   };
   m.customProgramCacheKey = () => (detail ? 'detailed-inland-water2-' : 'low-inland-water2-') + (def.id || 'x');
