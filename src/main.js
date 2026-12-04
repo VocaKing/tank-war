@@ -71,15 +71,21 @@ function start(opts, gesture = true) {
       const match = Game.prepareMatch(opts.mapId, opts.tankId, seed);
       const { team0, team1 } = match.lineup;
       const lineup = new Set([...team0, ...team1]);
-      const [physicsEngine] = await Promise.all([
-        initPhysics(), ...Array.from(lineup, id => loadDetailedTankModel(TANK_BY_ID[id])),
-      ]);
+      // Only the physics engine blocks the battle. Detailed tank GLBs (maus-engineering.glb is 8.8 MB)
+      // download in the background; each tank uses the detailed model if it is ready when the tank is
+      // spawned, otherwise the existing procedural fallback for the whole match (no mid-match swap,
+      // because armour hit detection raycasts the model meshes).
+      THREE.Cache.enabled = true; // dedupe shared armour-expansion textures referenced by several GLBs
+      const detailedModels = Promise.all(Array.from(lineup, id => loadDetailedTankModel(TANK_BY_ID[id])));
+      const physicsEngine = await initPhysics();
       resizeRenderer(opts.quality);
       game = new Game(renderer, ui, audio, { ...opts, physicsEngine, fixedGunTest: params.get('fixedGunTest') === '1', seed, match, onExit: () => {
         game = null; window.__game = null; mode = 'menu';
         resizeRenderer('menu'); syncGarageBalance(); menu.show(true); garage.resize(innerWidth, innerHeight);
       } });
       window.__game = game;
+      game.detailedModelsReady = detailedModels;
+      game.upgradeDetailedTankModels(detailedModels);
       if (game.world.exposure) renderer.toneMappingExposure = game.world.exposure; else if (game.world.def.exposure) renderer.toneMappingExposure = game.world.def.exposure * 1.5;
       mode = 'game';
     } catch (e) { console.error(e); loading.innerHTML = '<div><h2>Failed to start</h2><pre>' + (e.stack || e) + '</pre></div>'; return; }

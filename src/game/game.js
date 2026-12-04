@@ -82,6 +82,14 @@ export class Game {
     this.resize();
     this.debug = this.makeDebug();
   }
+  // Called with the background detailed-model promise: swap fallbacks for detailed models when ready.
+  upgradeDetailedTankModels(promise) {
+    promise.then(() => {
+      if (this.disposed) return;
+      let n = 0; for (const t of this.tanks) if (t.upgradeDetailedModel()) n++;
+      this.detailedSwaps = n;
+    }).catch(() => {});
+  }
   spawnTeams() {
     const r=this.rng;
     const {team0,team1}=this.lineup;

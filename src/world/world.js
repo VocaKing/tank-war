@@ -685,10 +685,13 @@ export class World {
     // quarter of the texels to decode and prefilter), then swap in the 2k HDRI in the background.
     // Low keeps the 1k HDRI only. The final image on every preset is unchanged.
     const finalRes = quality === 'low' ? '1k' : '2k';
-    this._loadHdriRes(H, '1k', finalRes === '1k');
-    if (finalRes === '2k') this._loadHdriRes(H, '2k', true);
+    // Only the 1k file is requested up front; the 2k upgrade is chained after the 1k sky has been
+    // applied and at least one frame has been rendered with it (see _loadHdriRes), so the small file
+    // never competes with the 2k download.
+    this._loadHdriRes(H, '1k', finalRes === '1k', finalRes === '2k' ? () => this._loadHdriRes(H, '2k', true) : null);
   }
-  _loadHdriRes(H, res, isFinal) {
+  _loadHdriRes(H, res, isFinal, thenUpgrade = null) {
+    const onError = () => { if (thenUpgrade && !this.disposed) thenUpgrade(); };
     new RGBELoader().setDataType(THREE.FloatType).load(sharedMediaUrl(`tex/${H.file}_${res}.hdr`), (tex) => {
       if (this.disposed || (this._hdriFinal && !isFinal)) { tex.dispose(); return; }
       // clamp the sun disc: its energy is carried by the DirectionalLight (measured from this HDRI), so IBL must not count it twice
@@ -710,7 +713,11 @@ export class World {
       this.hdrLoaded = true;
       this.hdriRes = res;
       if (isFinal) this._hdriFinal = true;
-    });
+      if (thenUpgrade) {
+        // wait two animation frames so the 1k environment is actually on screen before the 2k fetch starts
+        requestAnimationFrame(() => requestAnimationFrame(() => { if (!this.disposed) thenUpgrade(); }));
+      }
+    }, undefined, onError);
   }
   // ground height including bridges (terrain already raised under roads)
   groundHeight(x, z) { const t = this.terrain.height(x, z); const d = this.deckAt(x, z); return d > t ? d : t; }
