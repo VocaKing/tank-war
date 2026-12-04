@@ -206,18 +206,20 @@ function terrainMaterial(def, quality) {
         // Large-scale ground variation: procedural value noise (the layer textures are nearly flat at
         // low frequency, so sampling them at large scale produced no visible patches).
         {
-          vec2 q = wp + vec2(twVN(wp / 310.0 + 3.1), twVN(wp / 290.0 + 17.7)) * 70.0;
-          float nBig = twVN(q / 170.0) * 0.62 + twVN(q / 75.0 + 11.3) * 0.38;
+          vec2 q = wp + vec2(twVN(wp / 420.0 + 3.1), twVN(wp / 390.0 + 17.7)) * 110.0;
+          float nBig = twVN(q / 260.0) * 0.68 + twVN(q / 110.0 + 11.3) * 0.32;
+          nBig = clamp((nBig - 0.5) * 1.9 + 0.5, 0.0, 1.0);
           float nMed = twVN(wp / 38.0 + 5.7) * 0.6 + twVN(wp / 16.0 + 2.2) * 0.4;
-          float nEarth = twVN(q / 95.0 + 41.0) * 0.7 + twVN(wp / 33.0 + 9.1) * 0.3;
-          float macroPatch = smoothstep(0.34, 0.66, nBig);
+          float nEarth = twVN(q / 140.0 + 41.0) * 0.7 + twVN(wp / 55.0 + 9.1) * 0.3;
+          nEarth = clamp((nEarth - 0.5) * 1.7 + 0.5, 0.0, 1.0);
+          float macroPatch = smoothstep(0.36, 0.64, nBig);
           float open = (1.0 - w.w) * (1.0 - steep * 0.6);
           if (terrainDetail == 0) {
             // village: lush green <-> sun-dried yellow-olive grass, with worn brown earth patches
-            vec3 lush = vec3(0.70, 1.02, 0.66), dry = vec3(1.30, 1.14, 0.52), earth = vec3(1.25, 0.98, 0.64);
+            vec3 lush = vec3(0.58, 1.00, 0.56), dry = vec3(1.45, 1.22, 0.42), earth = vec3(1.35, 0.98, 0.55);
             col *= mix(vec3(1.0), mix(lush, dry, macroPatch), open);
             float e = smoothstep(0.56, 0.72, nEarth) * open;
-            col = mix(col, col * earth + vec3(0.035, 0.022, 0.008), e * 0.7);
+            col = mix(col, col * earth + vec3(0.045, 0.026, 0.008), e * 0.85);
             col *= 0.93 + 0.14 * nMed;
           } else if (terrainDetail == 2) {
             // forest: needle/leaf-litter brown <-> mossy olive, with darker damp hollows
@@ -226,10 +228,10 @@ function terrainMaterial(def, quality) {
             col *= 0.86 + 0.28 * nMed * open + (1.0 - open);
           } else {
             // desert: pale wind-blown sand <-> darker compacted gravel/ochre pans
-            vec3 pale = vec3(1.16, 1.10, 0.98), pan = vec3(0.80, 0.74, 0.64);
+            vec3 pale = vec3(1.22, 1.15, 1.00), pan = vec3(0.66, 0.60, 0.52);
             col *= mix(vec3(1.0), mix(pale, pan, macroPatch), open);
             float ochre = smoothstep(0.58, 0.74, nEarth) * open;
-            col *= mix(vec3(1.0), vec3(1.10, 0.92, 0.70), ochre * 0.8);
+            col *= mix(vec3(1.0), vec3(1.18, 0.88, 0.58), ochre);
             col *= 0.93 + 0.14 * nMed;
           }
         }
@@ -276,7 +278,7 @@ function terrainMaterial(def, quality) {
           #endif
         }`);
   };
-  m.customProgramCacheKey = () => 'terrain13-' + def.id + '-' + quality;
+  m.customProgramCacheKey = () => 'terrain14-' + def.id + '-' + quality;
   return m;
 }
 
