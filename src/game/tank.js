@@ -1,6 +1,6 @@
 // Tank entity: vehicle state, gun laying, firing, and module & crew damage
 import * as THREE from 'three';
-import { createTankModel, updateRunningGear, burnModel } from '../models/tankModel.js';
+import { createTankModel, updateRunningGear, burnModel, hasDetailedTankModel } from '../models/tankModel.js';
 import { DEG, clamp, lerp, approach, approachAngle, wrapAngle } from '../util.js';
 import { armorZone, zoneLowerSideY } from './tankData.js';
 import { intersectArmor } from './armorGeometry.js';
@@ -334,6 +334,24 @@ export class Tank {
     this.yawRate = Math.abs(wrapAngle(this.turretYaw - prev)) / Math.max(dt, 1e-4);
     this.gunPitch=nextPitch;
     this.aimError=Math.abs(wrapAngle(yawT-this.turretYaw))+Math.abs(desiredPitch-this.gunPitch);
+  }
+  // Swap a procedural fallback for the detailed GLB model once it has streamed in. Only done before
+  // the tank has been damaged, while it is intact, and (see Game._tryDetailedSwap) while no shell is
+  // in flight, so armour raycasts never change under a shot that is already in the air.
+  upgradeDetailedModel() {
+    const old = this.model;
+    if (!hasDetailedTankModel(this.spec.id) || isDetailedModel(old)) return false;
+    if (!this.alive || this.turretGone || this.hp < this.maxHp) return false;
+    const next = createTankModel(this.spec, { battle: true });
+    if (!isDetailedModel(next)) return false;
+    const parent = old.root.parent; if (!parent) return false;
+    next.root.visible = old.root.visible;
+    parent.add(next.root);
+    parent.remove(old.root);
+    this.model = next;
+    releaseFallbackModel(old);
+    this.syncModel();
+    return true;
   }
   syncModel() {
     const m = this.model; m.root.position.copy(this.pos); m.root.quaternion.copy(this.quat);
@@ -777,4 +795,18 @@ export class Tank {
     this.trackRepairs.fill(0);
     this.updateTrackCondition();
   }
+}
+
+function isDetailedModel(model) {
+  let found = false;
+  model.root.traverse((o) => { if (o.userData.importedExpansion || o.userData.importedMaus || o.userData.importedFleet) found = true; });
+  return found;
+}
+// Procedural fallback instances own their track textures/materials and instanced wheel buffers.
+function releaseFallbackModel(model) {
+  model.links?.forEach((mesh) => mesh.dispose());
+  model.wheels?.dispose?.();
+  model.sprockets?.dispose?.();
+  model.tracks?.forEach((mesh) => mesh.material.dispose());
+  model.trackTex?.forEach((texture) => texture.dispose());
 }

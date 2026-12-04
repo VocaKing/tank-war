@@ -31,10 +31,22 @@ let texHi = false;
 export function setTexQuality(q) { texHi = q === 'high'; }
 function loadPbr(name, kind) {
   const hi = texHi && kind !== 'arm' && HI_SETS.has(name);
-  const t = loader.load(sharedMediaUrl(`tex/${name}_${kind}${hi ? '_2k' : ''}.jpg`), texture => {
+  // Progressive on High: the 1k map is shown first, then the 2k map replaces it (same Texture object,
+  // so every material keeps working). Final High image is the 2k map, as before.
+  const t = loader.load(sharedMediaUrl(`tex/${name}_${kind}.jpg`), texture => {
     // WebGL2 texture storage is immutable. Release the placeholder's
     // allocation before uploading the decoded image at its actual size.
     texture.dispose();
+    if (hi && !texture.userData.hi2k) {
+      // 1k is already downloaded; start 2k immediately so the final map arrives sooner.
+      loader.load(sharedMediaUrl(`tex/${name}_${kind}_2k.jpg`), hiTex => {
+        if (texture.userData.hi2k) return;
+        texture.userData.hi2k = true;
+        texture.image = hiTex.image;
+        texture.dispose(); // free the 1k GPU storage; WebGL2 storage is immutable
+        texture.needsUpdate = true;
+      });
+    }
   });
   // TextureLoader swaps this image out as soon as the real map decodes.
   t.image = fallbackImage(name, kind);

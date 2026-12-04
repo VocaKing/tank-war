@@ -681,9 +681,22 @@ export class World {
     this.controlMarker.flag.material.color.setHex(color);
   }
   _loadHdri(renderer, H, quality) {
-    const res = quality === 'low' ? '1k' : '2k';
+    // Progressive sky: Medium/High show the 1k HDRI as soon as it arrives (quarter of the 2k bytes,
+    // quarter of the texels to decode and prefilter), then swap in the 2k HDRI in the background.
+    // Low keeps the 1k HDRI only. The final image on every preset is unchanged.
+    const finalRes = quality === 'low' ? '1k' : '2k';
+    // Only the 1k file is requested up front, so it does not share bandwidth with the 2k file.
+    // The 2k download starts as soon as the 1k file has arrived (before 1k PMREM), then the 1k sky
+    // is applied so the battlefield is not waiting on the 2k fetch.
+    this._loadHdriRes(H, '1k', finalRes === '1k', finalRes === '2k' ? () => this._loadHdriRes(H, '2k', true) : null);
+  }
+  _loadHdriRes(H, res, isFinal, thenUpgrade = null) {
+    const onError = () => { if (thenUpgrade && !this.disposed) thenUpgrade(); };
     new RGBELoader().setDataType(THREE.FloatType).load(sharedMediaUrl(`tex/${H.file}_${res}.hdr`), (tex) => {
-      if (this.disposed) { tex.dispose(); return; }
+      // Start the 2k fetch immediately: the 1k file is already on disk/in memory, so it no longer
+      // competes for bandwidth, and the 2k download can overlap 1k decode/PMREM.
+      if (thenUpgrade && !this.disposed) thenUpgrade();
+      if (this.disposed || (this._hdriFinal && !isFinal)) { tex.dispose(); return; }
       // clamp the sun disc: its energy is carried by the DirectionalLight (measured from this HDRI), so IBL must not count it twice
       const d = tex.image.data; for (let i = 0; i < d.length; i += 4) { const l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; if (l > 40) { const k = 40 / l; d[i] *= k; d[i + 1] *= k; d[i + 2] *= k; } }
       // below the horizon puresky maps are a flat fill; tint it with the ground so the lower hemisphere bounces the right colour
@@ -692,14 +705,18 @@ export class World {
       tex.needsUpdate = true; tex.mapping = THREE.EquirectangularReflectionMapping;
       const rt = this.pm.fromEquirectangular(tex); if (this.envRT) this.envRT.dispose(); this.envRT = rt;
       this.scene.environment = rt.texture; this.scene.environmentIntensity = 1.0;
+      const prevBg = this.bgTex;
       this.scene.background = tex; this.scene.backgroundIntensity = 1.0; this.bgTex = tex;
+      if (prevBg && prevBg !== tex) prevBg.dispose();
       this.sky.visible = false;
       // The pure-sky probe has no photographed ground bounce. A modest
       // hemisphere fill keeps the underside of eaves and tree crowns legible.
       this.hemi.color.setRGB(...H.horizon);
       this.hemi.intensity = H.overcast ? 0.24 : 0.17;
       this.hdrLoaded = true;
-    });
+      this.hdriRes = res;
+      if (isFinal) this._hdriFinal = true;
+    }, undefined, onError);
   }
   // ground height including bridges (terrain already raised under roads)
   groundHeight(x, z) { const t = this.terrain.height(x, z); const d = this.deckAt(x, z); return d > t ? d : t; }

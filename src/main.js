@@ -11,6 +11,7 @@ import { Audio } from './game/audio.js';
 import { setMaxAniso } from './world/textures.js';
 import { isMobile } from './ui/touchControls.js';
 import { renderPixelRatio } from './render/pixelRatio.js';
+import { detectGpuTier } from './render/gpuTier.js';
 import './ui/mobile.css';
 
 const canvas = document.getElementById('gl'); const ui = document.getElementById('ui');
@@ -36,7 +37,10 @@ const audio = new Audio();
 const garage = new Garage(renderer); garage.resize(innerWidth, innerHeight);
 let game = null; let mode = 'menu';
 const loading = document.createElement('div'); loading.className = 'loading'; loading.innerHTML = '<div><h2>Generating battlefield…</h2><p>Sculpting 1.4 km of terrain, planting forests, building villages</p><div class="spin"></div></div>'; ui.appendChild(loading);
+const gpuTier = detectGpuTier(renderer); window.__gpuTier = gpuTier;
 const menu = new Menu(ui, garage, start, openBalance);
+// First desktop visit without a saved graphics choice: weak GPUs start on Medium/Low instead of High.
+if (!mobile && !localStorage.getItem('tw_q') && gpuTier.tier !== 'high') { menu.quality = gpuTier.tier; const qs = menu.root.querySelector('#m-q'); if (qs) qs.value = gpuTier.tier; }
 function syncGarageBalance() {
   if (mode !== 'menu' || !refreshLocalBalance()) return;
   menu.select(menu.tank);
@@ -71,15 +75,24 @@ function start(opts, gesture = true) {
       const match = Game.prepareMatch(opts.mapId, opts.tankId, seed);
       const { team0, team1 } = match.lineup;
       const lineup = new Set([...team0, ...team1]);
-      const [physicsEngine] = await Promise.all([
-        initPhysics(), ...Array.from(lineup, id => loadDetailedTankModel(TANK_BY_ID[id])),
-      ]);
+      // Only the physics engine blocks the battle. Detailed tank GLBs (maus-engineering.glb is 8.8 MB)
+      // download in the background; tanks spawn with the detailed model when it is already ready,
+      // otherwise the procedural fallback, then swap once the GLB is in, the tank is undamaged, and
+      // no shell is in flight (armour raycasts the model meshes).
+      THREE.Cache.enabled = true; // dedupe shared armour-expansion textures referenced by several GLBs
+      const detailedModels = Promise.all(Array.from(lineup, id => loadDetailedTankModel(TANK_BY_ID[id])));
+      const physicsEngine = await initPhysics();
       resizeRenderer(opts.quality);
       game = new Game(renderer, ui, audio, { ...opts, physicsEngine, fixedGunTest: params.get('fixedGunTest') === '1', seed, match, onExit: () => {
         game = null; window.__game = null; mode = 'menu';
         resizeRenderer('menu'); syncGarageBalance(); menu.show(true); garage.resize(innerWidth, innerHeight);
       } });
       window.__game = game;
+      game.detailedModelsReady = detailedModels;
+      game.upgradeDetailedTankModels(detailedModels);
+      // THREE.Cache also keeps every downloaded GLB/HDRI ArrayBuffer alive; drop those once the detailed
+      // models are in (the parsed templates own their geometry/textures). Shared images stay deduped while loading.
+      detailedModels.then(() => setTimeout(() => THREE.Cache.clear(), 1000)).catch(() => {});
       if (game.world.exposure) renderer.toneMappingExposure = game.world.exposure; else if (game.world.def.exposure) renderer.toneMappingExposure = game.world.def.exposure * 1.5;
       mode = 'game';
     } catch (e) { console.error(e); loading.innerHTML = '<div><h2>Failed to start</h2><pre>' + (e.stack || e) + '</pre></div>'; return; }
@@ -104,4 +117,4 @@ function loop() {
 }
 loop();
 window.__ready = true;
-if (params.get('autostart')) start({ tankId: tankId || 'sherman', mapId: params.get('map') || 'village', quality: params.get('q') || (mobile?'low':'high'), loadout: params.get('loadout') ? params.get('loadout').split(',').map(Number) : undefined, items: params.get('items') ? params.get('items').split(',') : undefined, aimAssist: params.get('aa') !== '0' && localStorage.getItem('tw_aa') !== '0' }, false);
+if (params.get('autostart')) start({ tankId: tankId || 'sherman', mapId: params.get('map') || 'village', quality: params.get('q') || (mobile?'low':(localStorage.getItem('tw_q') || gpuTier.tier)), loadout: params.get('loadout') ? params.get('loadout').split(',').map(Number) : undefined, items: params.get('items') ? params.get('items').split(',') : undefined, aimAssist: params.get('aa') !== '0' && localStorage.getItem('tw_aa') !== '0' }, false);

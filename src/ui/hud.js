@@ -111,7 +111,7 @@ export class HUD {
     this.$('h-resume').onclick = () => game.setPaused(false);
     const aa = this.$('h-aa'); const aaTxt = () => { aa.textContent = 'Aim assist: ' + (game.assist.enabled ? 'ON' : 'OFF'); }; aaTxt();
     aa.onclick = () => { game.assist.setEnabled(!game.assist.enabled); try { localStorage.setItem('tw_aa', game.assist.enabled ? '1' : '0'); } catch (e) { /* private mode */ } aaTxt(); }; this.$('h-quit').onclick = () => game.exit();
-    setTimeout(() => this.$('h-help').classList.add('fade'), 14000);
+    (this._timers ||= []).push(setTimeout(() => this.$('h-help').classList.add('fade'), 14000));
     this.buildMiniBase(); this.miniT = 0;
   }
   setPanelHtml(id, html) {
@@ -197,7 +197,7 @@ export class HUD {
     }
   }
   message(text, color = '#fff', big = false) {
-    const m = el('div', 'msg' + (big ? ' big' : ''), text); m.style.color = color; this.$('h-msgs').appendChild(m); setTimeout(() => m.remove(), big ? 3500 : 2600);
+    const m = el('div', 'msg' + (big ? ' big' : ''), text); m.style.color = color; this.$('h-msgs').appendChild(m); (this._timers ||= []).push(setTimeout(() => m.remove(), big ? 3500 : 2600));
     while (this.$('h-msgs').children.length > 5) this.$('h-msgs').firstChild.remove();
   }
   hitMarker(kind, dmg = 0, msgs = [], tank) {
@@ -208,7 +208,7 @@ export class HUD {
   damageFrom(src, dmg, text) {
     if (dmg) this.message(`HIT −${dmg} ${text ? '<small>' + text + '</small>' : ''}`, '#ff6050'); else if (text) this.message(text, '#ccc');
     if (src) { this.dmgSrc = src.pos.clone(); this.dmgT = 2.5; }
-    this.$('h-veh').classList.add('flash'); setTimeout(() => this.$('h-veh').classList.remove('flash'), 300);
+    this.$('h-veh').classList.add('flash'); (this._timers ||= []).push(setTimeout(() => this.$('h-veh').classList.remove('flash'), 300));
   }
   healthState(tank) {
     let state = this.markerStates.get(tank);
@@ -244,7 +244,7 @@ export class HUD {
       }
     }
     const c = (t) => (t ? `<span class="${t.team === this.g.player.team ? 'a' : 'e'}">${t.name} <small>${t.spec.short}</small></span>` : '?');
-    const f = el('div', 'kf', `${c(attacker)} <b>${cause === 'ammo' ? '💥' : '✖'}</b> ${c(victim)}`); this.$('h-feed').prepend(f); setTimeout(() => f.remove(), 12000);
+    const f = el('div', 'kf', `${c(attacker)} <b>${cause === 'ammo' ? '💥' : '✖'}</b> ${c(victim)}`); this.$('h-feed').prepend(f); (this._timers ||= []).push(setTimeout(() => f.remove(), 12000));
     if (attacker && attacker.isPlayer) this.message('ENEMY DESTROYED', '#ffd34d', true);
     if (victim.isPlayer) this.message('YOU WERE DESTROYED — spectating allies (Esc for menu)', '#ff6050', true);
   }
@@ -426,6 +426,12 @@ export class HUD {
     e.style.display = 'flex'; e.querySelector('#h-again').onclick = () => this.g.exit();
   }
   setPaused(v) { this.$('h-pause').style.display = v ? 'flex' : 'none'; }
-  destroy() { this.root.remove(); }
+  destroy() {
+    this.root.remove();
+    // Drop references held by DOM handlers / pending timers so the exited Game (scene, world, tanks) can be collected.
+    for (const t of this._timers || []) clearTimeout(t);
+    this.root.querySelectorAll('*').forEach((el) => { el.onclick = null; el.onchange = null; el.oninput = null; });
+    this.g = null;
+  }
 }
 void TANKS;

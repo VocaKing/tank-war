@@ -82,6 +82,23 @@ export class Game {
     this.resize();
     this.debug = this.makeDebug();
   }
+  // Called with the background detailed-model promise: swap fallbacks for detailed models when ready.
+  upgradeDetailedTankModels(promise) {
+    promise.then(() => {
+      if (this.disposed) return;
+      this._wantDetailedSwap = true;
+      this._tryDetailedSwap();
+    }).catch(() => {});
+  }
+  // Do not swap while a shell is in the air: armour raycasts the model meshes, and a mid-flight
+  // swap would change the hit shape under a shot that was already aimed.
+  _tryDetailedSwap() {
+    if (!this._wantDetailedSwap || this.disposed) return;
+    if (this.ballistics?.shells?.length) return;
+    this._wantDetailedSwap = false;
+    let n = 0; for (const t of this.tanks) if (t.upgradeDetailedModel()) n++;
+    this.detailedSwaps = n;
+  }
   spawnTeams() {
     const r=this.rng;
     const {team0,team1}=this.lineup;
@@ -491,6 +508,7 @@ export class Game {
   update(dt) {
     this.touch?.update();
     if (this.paused) return;
+    this._tryDetailedSwap();
     dt = Math.min(dt, 0.05); this.time += dt; setWindTime(this.time);
     this.updatePlayerInput();
     for (const ai of this.ai) if (!this.freezeAI) ai.update(dt);
@@ -565,6 +583,7 @@ export class Game {
     if (this.outline && !this.camOverride) this.outline.render(this.assist.outlineTarget(), this.camera);
   }
   dispose() {
+    this.disposed = true;
     this.touch?.dispose();
     for (const [ev, list] of Object.entries(this._h)) for (const [tgt, fn] of list) tgt.removeEventListener(ev, fn);
     this.armorView.dispose(); this.hud.destroy(); this.audio.stopEngine(); this.audio.clearGunVoices?.(); this.contactShadows.dispose(); this.trackMarks.dispose(); this.effects.dispose(); this.physics.free(); this.world.dispose(); if (this.post) this.post.dispose(); if (this.outline) this.outline.dispose();

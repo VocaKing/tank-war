@@ -1,0 +1,17 @@
+{"map":"village","q":"high","post":true,"renderCpuMs":7288.9,"totalCalls":1103,"totalTris":3997212}
+  384 draws    780106 tris  offscreen(depth/shadow) | vegetation
+  266 draws   1040440 tris  offscreen(color) | tanks
+  154 draws    870404 tris  offscreen(color) | vegetation
+  118 draws    456328 tris  offscreen(depth/shadow) | tanks
+   49 draws    280391 tris  offscreen(depth/shadow) | structures
+   46 draws    280778 tris  offscreen(color) | structures
+   40 draws    188934 tris  offscreen(depth/shadow) | terrain
+   23 draws        54 tris  offscreen(color) | other:Mesh
+    9 draws       972 tris  offscreen(depth/shadow) | other:Mesh
+    8 draws     14640 tris  offscreen(depth/shadow) | other:ground details
+    2 draws      2500 tris  offscreen(depth/shadow) | other:Points
+    1 draws     66084 tris  offscreen(depth/shadow) | grass
+    1 draws       448 tris  offscreen(depth/shadow) | other:vehicle contact shadows
+    1 draws     17952 tris  offscreen(depth/shadow) | water
+    1 draws         1 tris  screen | other:Mesh
+scene renderables: {"other:Mesh":{"n":12,"visible":9},"terrain":{"n":99,"visible":50},"water":{"n":1,"visible":1},"structures":{"n":52,"visible":52},"vegetation":{"n":510,"visible":259},"grass":{"n":1,"visible":1},"other:ground details":{"n":413,"visible":22},"other:Points":{"n":2,"visible":2},"other:Tank destruction clouds":{"n":1,"visible":0},"tanks":{"n":544,"visible":522},"other:vehicle contact shadows":{"n":1,"visible":1},"other:ground track marks":{"n":1,"visible":0}}
