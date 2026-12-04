@@ -435,8 +435,14 @@ function buildFarTerrain(mb) {
     const fc = def.farColor;
     // Large-scale tonal variation on the horizon ring so distant hills are not one flat band.
     const macro = 0.86 + 0.2 * (mb.noise2(x / 520, z / 520) * 0.5 + 0.5) + 0.08 * mb.noise2(x / 170 + 7, z / 170);
-    const macro = 0.86 + 0.2 * (mb.noise2(x / 520, z / 520) * 0.5 + 0.5) + 0.08 * mb.noise2(x / 170 + 7, z / 170);
-    col.set([fc[0] * 2.2 * macro, fc[1] * 2.2 * macro * (0.98 + 0.03 * macro), fc[2] * 2.2 * macro * 0.97], v * 3); uv.set([x / 18, z / 18], v * 2);
+    // Vegetation/rock bands along the ridge: greener wooded lower slopes vs barer rocky crests.
+    const veg = mb.noise2(x / 240 + 3.3, z / 240 - 1.7) * 0.5 + 0.5;
+    const alt = inside ? 0 : smoothstep(t.half, t.half + 900, edge) * ridged(mb.noise, x / 900, z / 900, 4);
+    const rocky = smoothstep(0.35, 0.85, alt * 0.7 + veg * 0.45);
+    const tr = macro * (1.0 + 0.16 * rocky - 0.10 * (1.0 - veg));
+    const tg = macro * (1.0 - 0.02 * rocky + 0.04 * veg);
+    const tb = macro * (1.0 - 0.14 * rocky + 0.06 * (1.0 - veg));
+    col.set([fc[0] * 2.2 * tr, fc[1] * 2.2 * tg, fc[2] * 2.2 * tb], v * 3); uv.set([x / 18, z / 18], v * 2);
   }
   for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const p = j * n + i; idx.push(p, p + n, p + 1, p + 1, p + n, p + n + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
@@ -445,12 +451,34 @@ function buildFarTerrain(mb) {
     const nrm = g.attributes.normal, sd = def.hdri ? new THREE.Vector3(...def.hdri.sunDir).normalize() : new THREE.Vector3(0.5, 0.7, 0.5);
     for (let v = 0; v < n * n; v++) {
       const ndl = nrm.getX(v) * sd.x + nrm.getY(v) * sd.y + nrm.getZ(v) * sd.z;
-      const shade = 0.74 + 0.36 * smoothstep(-0.1, 0.95, ndl);
+      // Stronger lit/shadowed slope contrast so the ridge line reads as 3D form through the haze.
+      const shade = 0.58 + 0.62 * smoothstep(-0.05, 0.9, ndl);
       for (let c = 0; c < 3; c++) col[v * 3 + c] *= shade;
     }
     g.attributes.color.needsUpdate = true;
   }
   const mat = new THREE.MeshStandardMaterial({ map: pbrTex(def.layers.A, 'diff'), vertexColors: true, roughness: 0.98 });
+  // Aerial perspective on the horizon ring: keep some haze for depth, but let less of it land on the
+  // hill ring so its lit/shadowed slopes and ridge silhouette stay readable (no extra pass).
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `
+      #ifdef USE_FOG
+        #ifdef FOG_EXP2
+          float twDenF = fogDensity;
+          if ( twHFog.x > 0.0 ) {
+            float kF = twHFog.x; float tF = kF * vTwFogV.y;
+            float camFF = exp( clamp( - kF * ( cameraPosition.y - twHFog.y ), -12.0, 2.0 ) );
+            float rayF = abs( tF ) > 1e-3 ? ( 1.0 - exp( - tF ) ) / tF : 1.0 - 0.5 * tF;
+            twDenF = fogDensity * ( twHFog.z + ( 1.0 - twHFog.z ) * camFF * rayF );
+          }
+          float fogFactorF = ( 1.0 - exp( - twDenF * twDenF * vFogDepth * vFogDepth ) ) * 0.55;
+          gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactorF );
+        #else
+          #include <fog_fragment>
+        #endif
+      #endif`);
+  };
+  mat.customProgramCacheKey = () => 'far-terrain-haze';
   const mesh = new THREE.Mesh(g, mat); mesh.name = 'farTerrain'; return mesh;
 }
 
