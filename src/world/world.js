@@ -14,6 +14,7 @@ import { Grid2D, OBB } from './terrain.js';
 import { DEG, ridged, smoothstep } from '../util.js';
 import { sharedMediaUrl } from '../media.js';
 import { heightFog, groundBounce, fogSun, fogSunCol } from '../render/atmos.js';
+import { setWallSkyFill } from './buildings.js';
 
 function terrainMaterial(def, quality) {
   const L = def.layers;
@@ -622,6 +623,8 @@ export class World {
     fogSun.w = quality === 'high' ? ((H && H.overcast) ? 0.22 : 0.85) : 0;
     const sc = sun.color;
     fogSunCol.x = sc.r * 1.15; fogSunCol.y = sc.g * 1.08; fogSunCol.z = sc.b * 0.95;
+    // Sky fill for vertical building walls (see buildings.js). Uses the HDRI horizon colour.
+    setWallSkyFill(new THREE.Color().setRGB(...((H && H.horizon) || [0.5, 0.55, 0.62])), H && H.overcast ? 0.55 : 0.42);
     this.hdrLoaded = !H; this.exposure = H ? H.exposure : null;
     if (H) this._loadHdri(renderer, H, quality);
     // terrain
@@ -880,6 +883,7 @@ export class World {
     heightFog.x = 0;
     groundBounce.x = groundBounce.y = groundBounce.z = 0;
     fogSun.w = 0;
+    setWallSkyFill(new THREE.Color(0, 0, 0), 0);
     this.bgTex?.dispose();
     this.earthworkMaterial?.dispose();
     this.grass.dispose(); this.groundDetails.dispose();
