@@ -17,9 +17,7 @@ HDRI columns:
 | village Medium, baseline #1 | 4303 | 17776 | 17776 | 37.5 | 1275 | 1672 | 5.29 M | 3.43 / 5.65 | 5.5 | 261.8 | 3 |
 | village Medium, perf #1 | 3852 | 18736 (1k) | 31307 | 37.7 | 0 | 1528 | 4.79 M | 3.47 / 6.03 | 5.8 | 285.8 | 3 |
 | village Medium, baseline #2 | 4729 | 20780 | 20780 | 37.5 | 1275 | 1672 | 5.29 M | 3.77 / 6.03 | 7.3 | 262.0 | 3 |
-| village Medium, perf #2 | 3923 | 16347 (1k) | 28093 | – | – | – | – | – | – | – | – |
-
-The second Medium perf run was still being written when this doc was committed; see perf/results/ab-village.log.
+| village Medium, perf #2 | 3923 | 16347 (1k) | 28093 | 37.7 | 0 | 1528 | 4.79 M | 3.47 / 6.69 | – | 285.7 | 3 |
 
 ## Reading
 - **First frame / playable:** faster in all 4 perf runs. High: 4.37/4.98 s → 3.97/4.06 s. Medium: 4.30/4.73 s → 3.85/3.92 s.
