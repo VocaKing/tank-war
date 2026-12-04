@@ -491,7 +491,7 @@ function waterMaterial(quality, def) {
   const m = new THREE.MeshPhysicalMaterial({
     // waterDeep is sRGB (same as the old 0x1d3a3c hex). Passing r,g,b without a
     // color space would treat them as linear and make the river look like a pale pool.
-    color: new THREE.Color().setRGB(...deep, THREE.SRGBColorSpace), roughness: 0.22, transparent: true, opacity: 0.9,
+    color: new THREE.Color().setRGB(...deep, THREE.SRGBColorSpace), roughness: 0.5, transparent: true, opacity: 0.9,
     normalMap: nt, ior: 1.33, side: THREE.DoubleSide, forceSinglePass: true,
   });
   const uShallow = { value: new THREE.Vector3(...shallow) };
@@ -551,37 +551,40 @@ function waterMaterial(quality, def) {
             shallows *= 0.90 + caustic * 0.28;
             float drift = smoothstep(0.82, 0.99, ribbons) * smoothstep(0.68, 0.98, breaks);
             foam += drift * (1.0 - deep) * current * 0.18 * submerged;` : ''}
-          // Depth gradient: lighter, green-clear shallows near the banks; darker, deeper teal mid-channel.
+          // Depth gradient on top of the lit material colour (keeps the original brightness):
+          // lighter, clearer green shallows near the banks, darker teal mid-channel.
           float dd = max(vWaterDepth, 0.0);
-          float deepW = smoothstep(0.05, 1.0, dd);
-          vec3 shallowLin = pow(uShallow * vec3(1.75, 1.70, 1.45), vec3(2.2));
-          vec3 deepLin = pow(uDeep, vec3(2.2)) * vec3(0.55, 0.62, 0.66);
-          vec3 body = mix(shallowLin, deepLin, deepW);
-          // shallows are clearer (see the bed through thinner water)
-          body = mix(body, body * 1.15 + vec3(0.012, 0.016, 0.008), (1.0 - deepW) * 0.6);
-          ${detail ? `body *= 0.94 + caustic * 0.16 * (1.0 - deepW);` : ''}
-          diffuseColor.rgb = body;
-          // Wet shoreline: dark, warm wet-mud band right at the waterline.
-          float shore = smoothstep(-0.02, 0.04, dd) * (1.0 - smoothstep(0.06, 0.42, dd));
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.50, 0.44, 0.34), shore * 0.8);
-          // foam: a thin pale broken line just inside the wet band
-          float foamLine = smoothstep(0.05, 0.12, dd) * (1.0 - smoothstep(0.16, 0.40, dd))
-                         * smoothstep(0.45, 0.85, ribbons * breaks * 0.6 + ribbons * 0.4);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.58, 0.52), max(foam * 0.5, foamLine * 0.6));
-          // Clearer shallows, opaque deep body; shore kept solid so the wet band reads.
-          diffuseColor.a = mix(0.80, 0.96, deepW) * submerged;
-          diffuseColor.a = mix(diffuseColor.a, max(diffuseColor.a, 0.85), shore);
+          float deepW = smoothstep(0.2, 2.4, dd);
+          vec3 shallowTint = vec3(3.4, 3.0, 1.7);
+          vec3 deepTint = vec3(1.05, 1.25, 1.35);
+          diffuseColor.rgb *= mix(1.6, 1.1, ndv);
+          diffuseColor.rgb *= mix(shallowTint, deepTint, deepW);
+          ${detail ? `diffuseColor.rgb *= 0.95 + caustic * 0.14 * (1.0 - deepW);` : ''}
+          // Wet shoreline: dark warm wet-mud band right at the waterline, visible against the lighter shallows.
+          float shore = smoothstep(-0.02, 0.03, dd) * (1.0 - smoothstep(0.05, 0.45, dd));
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.36, 0.27), shore * 0.85);
+          // foam: thin pale broken line just inside the wet band
+          float foamLine = smoothstep(0.04, 0.10, dd) * (1.0 - smoothstep(0.14, 0.38, dd))
+                         * smoothstep(0.40, 0.80, ribbons * 0.6 + breaks * 0.4);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.58, 0.52), max(foam * 0.35, foamLine * 0.3));
+          // Shallows clearer (bed shows), deep opaque.
+          diffuseColor.a = mix(0.72, 0.95, deepW) * submerged;
+          diffuseColor.a = mix(diffuseColor.a, max(diffuseColor.a, 0.88), shore);
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       {
         // Soften sky/sun reflections: less at grazing angles, rougher look, so the body colour and
         // depth gradient stay visible instead of being covered by white ripple streaks.
         float ndvL = abs(dot(normalize(cameraPosition - vWPw), vec3(0.0, 1.0, 0.0)));
-        reflectedLight.indirectSpecular *= mix(0.22, 0.5, ndvL);
-        reflectedLight.directSpecular *= 0.35;
+        // Soft sky fill at grazing angles (broad, not ripple-streaked) so distant water keeps the
+        // light silvery tone of reflected sky without the blown white streaks of a mirror surface.
+        float fresW = pow(1.0 - ndvL, 2.5);
+        reflectedLight.indirectDiffuse += vec3(0.16, 0.19, 0.21) * fresW;
+        reflectedLight.indirectSpecular *= 0.8;
+        reflectedLight.directSpecular *= 0.45;
       }`);
   };
-  m.customProgramCacheKey = () => (detail ? 'detailed-inland-water4-' : 'low-inland-water4-') + (def.id || 'x');
+  m.customProgramCacheKey = () => (detail ? 'detailed-inland-water9-' : 'low-inland-water9-') + (def.id || 'x');
   return m;
 }
 function buildWater(mb, mat) {
