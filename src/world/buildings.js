@@ -68,7 +68,7 @@ const WEATHERED = ['stone', 'castle', 'brick', 'plaster', 'damaged', 'wood'];
 // so village stone walls read as near-black even in sun; ground bounce is scaled by that albedo and
 // cannot lift them. Gain is applied to the albedo only, before lighting.
 const WALL_GAIN = {
-  stone: [5.4, 5.2, 4.8], castle: [3.0, 2.95, 2.8], brick: [1.12, 1.1, 1.08],
+  stone: [5.2, 5.3, 6.3], castle: [2.9, 2.95, 3.3], brick: [1.12, 1.1, 1.08],
   plaster: [1.9, 1.8, 1.65], damaged: [1.1, 1.08, 1.05], wood: [1.0, 1.0, 1.0],
 };
 const wallSky = { value: new THREE.Color(0, 0, 0) };
