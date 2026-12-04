@@ -228,11 +228,15 @@ function terrainMaterial(def, quality) {
             col *= 0.86 + 0.28 * nMed * open + (1.0 - open);
           } else {
             // desert: pale wind-blown sand <-> darker compacted gravel/ochre pans
-            vec3 pale = vec3(1.22, 1.15, 1.00), pan = vec3(0.66, 0.60, 0.52);
+            vec3 pale = vec3(1.30, 1.22, 1.04), pan = vec3(0.56, 0.50, 0.43);
             col *= mix(vec3(1.0), mix(pale, pan, macroPatch), open);
-            float ochre = smoothstep(0.58, 0.74, nEarth) * open;
-            col *= mix(vec3(1.0), vec3(1.18, 0.88, 0.58), ochre);
-            col *= 0.93 + 0.14 * nMed;
+            float ochre = smoothstep(0.50, 0.70, nEarth) * open;
+            col *= mix(vec3(1.0), vec3(1.22, 0.84, 0.50), ochre * 0.9);
+            // broad dune-field brightness drift (~300 m) separates sun-bleached flats from darker gravel
+            float duneDrift = twVN(q / 140.0 + 23.0) * 0.65 + twVN(wp / 60.0 + 31.0) * 0.35;
+            duneDrift = clamp((duneDrift - 0.5) * 1.8 + 0.5, 0.0, 1.0);
+            col *= mix(1.0, 0.76 + 0.48 * duneDrift, open);
+            col *= 0.92 + 0.16 * nMed;
           }
         }
         float bankWet = vTerrainLight.y * mix(0.45, 1.0, smoothstep(0.15, 0.65, br * 0.8 + br2 * 0.3));
@@ -278,7 +282,7 @@ function terrainMaterial(def, quality) {
           #endif
         }`);
   };
-  m.customProgramCacheKey = () => 'terrain14-' + def.id + '-' + quality;
+  m.customProgramCacheKey = () => 'terrain16-' + def.id + '-' + quality;
   return m;
 }
 
