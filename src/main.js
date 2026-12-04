@@ -90,6 +90,9 @@ function start(opts, gesture = true) {
       window.__game = game;
       game.detailedModelsReady = detailedModels;
       game.upgradeDetailedTankModels(detailedModels);
+      // THREE.Cache also keeps every downloaded GLB/HDRI ArrayBuffer alive; drop those once the detailed
+      // models are in (the parsed templates own their geometry/textures). Shared images stay deduped while loading.
+      detailedModels.then(() => setTimeout(() => THREE.Cache.clear(), 1000)).catch(() => {});
       if (game.world.exposure) renderer.toneMappingExposure = game.world.exposure; else if (game.world.def.exposure) renderer.toneMappingExposure = game.world.def.exposure * 1.5;
       mode = 'game';
     } catch (e) { console.error(e); loading.innerHTML = '<div><h2>Failed to start</h2><pre>' + (e.stack || e) + '</pre></div>'; return; }
