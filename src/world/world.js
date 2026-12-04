@@ -414,7 +414,7 @@ function waterMaterial(quality, def) {
   const m = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(...deep).multiplyScalar(2.8), roughness: 0.045, transparent: true, opacity: 0.9,
     normalMap: nt, ior: 1.33, side: THREE.DoubleSide, forceSinglePass: true,
-    envMapIntensity: quality === 'low' ? 0.85 : 1.28,
+    envMapIntensity: quality === 'low' ? 0.85 : 1.12,
   });
   const uShallow = { value: new THREE.Vector3(...shallow) };
   const uDeep = { value: new THREE.Vector3(...deep) };
@@ -478,7 +478,7 @@ function waterMaterial(quality, def) {
           diffuseColor.rgb = mix(diffuseColor.rgb, shallows, (1.0 - deep) * ndv * 0.78);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.43, 0.39), foam * 0.65);
           // Steeper fresnel: more see-through in shallows, tighter specular from grazing views.
-          diffuseColor.a = mix(0.96, mix(0.46, 0.88, deep), ndv) * submerged;
+          diffuseColor.a = mix(0.96, mix(0.56, 0.90, deep), ndv) * submerged;
         }`);
   };
   m.customProgramCacheKey = () => (detail ? 'detailed-inland-water2-' : 'low-inland-water2-') + (def.id || 'x');
