@@ -1,0 +1,30 @@
+state {"t":13,"game":false}
+state {"t":15441,"game":true,"hdrLoaded":false,"hdriRes":null,"bgW":null,"models":["sherman:fallback","at52:fallback","panther:fallback","tiger:fallback","r17:fallback","jagdtiger:fallback","m6a1:fallback","panther:fallback","sherman:fallback","t34:fallback","pershing:fallback","su100:fallback","mauseng:fallback","at52:fallback"]}
+state {"t":22991,"game":true,"hdrLoaded":true,"hdriRes":"1k","bgW":1024,"models":["sherman:fallback","at52:fallback","panther:fallback","tiger:fallback","r17:fallback","jagdtiger:fallback","m6a1:fallback","panther:fallback","sherman:fallback","t34:fallback","pershing:fallback","su100:fallback","mauseng:fallback","at52:fallback"]}
+net    370-   474 ms    979 KB tex/studio_1k.hdr
+net   1921- 26347 ms   8761 KB models/maus-engineering.glb
+net   1921- 16319 ms   3898 KB models/armour-expansion/jagdtiger.glb
+net   1922- 16340 ms   3631 KB models/armour-expansion/su100.glb
+net   2477-  2620 ms    946 KB tex/kloofendal_48d_partly_cloudy_puresky_1k.hdr
+net  19889- 19919 ms    562 KB tex/gravel_road_diff_2k.jpg
+net  19889- 19920 ms    809 KB tex/gravel_road_nor_2k.jpg
+net  19889- 19927 ms   1158 KB tex/aerial_rocks_02_diff_2k.jpg
+net  19889- 19931 ms   1365 KB tex/forest_ground_04_diff_2k.jpg
+net  19889- 19930 ms   1367 KB tex/leafy_grass_diff_2k.jpg
+net  23027- 23069 ms   1868 KB tex/leafy_grass_nor_2k.jpg
+net  23034- 23063 ms   1245 KB tex/aerial_rocks_02_nor_2k.jpg
+net  23034- 23064 ms   1462 KB tex/forest_ground_04_nor_2k.jpg
+net  23070- 23101 ms     82 KB models/armour-expansion/shared/8ca30de5c3df4d16.jpg
+net  23071- 23101 ms    125 KB models/armour-expansion/shared/f0db12e47ac0687d.jpg
+net  23071- 23101 ms    170 KB models/armour-expansion/shared/d1be69e2c89160af.jpg
+net  23072- 23101 ms    110 KB models/armour-expansion/shared/02fe1d70f34aa573.jpg
+net  26334- 29984 ms   3540 KB tex/kloofendal_48d_partly_cloudy_puresky_2k.hdr
+net  26350- 26364 ms     26 KB models/armour-expansion/shared/f7be9fd666e5e078.webp
+net  26350- 26371 ms    136 KB models/armour-expansion/shared/f1ac92de857df4b2.webp
+net  26350- 26364 ms     42 KB models/armour-expansion/shared/d80f9e8950aebedc.webp
+net  26350- 26371 ms    177 KB models/armour-expansion/shared/597a496f1a4cbba5.webp
+net  26350- 26371 ms     45 KB models/armour-expansion/shared/193f0018711ebb65.webp
+net  26350- 26382 ms    248 KB models/armour-expansion/shared/4ed3c038a5ccdedd.webp
+net  26351- 26371 ms     20 KB models/armour-expansion/shared/d153a50612445a30.webp
+net  26351- 26382 ms     94 KB models/armour-expansion/shared/843a8aaa4a97522c.webp
+errors ["Failed to load resource: the server responded with a status of 404 (Not Found)"]

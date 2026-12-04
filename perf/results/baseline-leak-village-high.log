@@ -1,2 +1,12 @@
 {"tag":"in match 1","geo":252,"tex":92,"heapMB":263.4,"aliveGames":0,"aliveScenes":0,"exited":0}
 {"tag":"after exit 1","geo":5,"tex":60,"heapMB":259.5,"aliveGames":1,"aliveScenes":1,"exited":1}
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+page.waitForFunction: Timeout 600000ms exceeded.
+    at /workspace/tw-perf/perf/tools_qa_leak.mjs:22:14 {
+  name: 'TimeoutError'
+}
+
+Node.js v24.22.1
