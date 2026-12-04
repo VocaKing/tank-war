@@ -11,6 +11,7 @@ import { Audio } from './game/audio.js';
 import { setMaxAniso } from './world/textures.js';
 import { isMobile } from './ui/touchControls.js';
 import { renderPixelRatio } from './render/pixelRatio.js';
+import { detectGpuTier } from './render/gpuTier.js';
 import './ui/mobile.css';
 
 const canvas = document.getElementById('gl'); const ui = document.getElementById('ui');
@@ -36,7 +37,10 @@ const audio = new Audio();
 const garage = new Garage(renderer); garage.resize(innerWidth, innerHeight);
 let game = null; let mode = 'menu';
 const loading = document.createElement('div'); loading.className = 'loading'; loading.innerHTML = '<div><h2>Generating battlefield…</h2><p>Sculpting 1.4 km of terrain, planting forests, building villages</p><div class="spin"></div></div>'; ui.appendChild(loading);
+const gpuTier = detectGpuTier(renderer); window.__gpuTier = gpuTier;
 const menu = new Menu(ui, garage, start, openBalance);
+// First desktop visit without a saved graphics choice: weak GPUs start on Medium/Low instead of High.
+if (!mobile && !localStorage.getItem('tw_q') && gpuTier.tier !== 'high') { menu.quality = gpuTier.tier; const qs = menu.root.querySelector('#m-q'); if (qs) qs.value = gpuTier.tier; }
 function syncGarageBalance() {
   if (mode !== 'menu' || !refreshLocalBalance()) return;
   menu.select(menu.tank);
@@ -110,4 +114,4 @@ function loop() {
 }
 loop();
 window.__ready = true;
-if (params.get('autostart')) start({ tankId: tankId || 'sherman', mapId: params.get('map') || 'village', quality: params.get('q') || (mobile?'low':'high'), loadout: params.get('loadout') ? params.get('loadout').split(',').map(Number) : undefined, items: params.get('items') ? params.get('items').split(',') : undefined, aimAssist: params.get('aa') !== '0' && localStorage.getItem('tw_aa') !== '0' }, false);
+if (params.get('autostart')) start({ tankId: tankId || 'sherman', mapId: params.get('map') || 'village', quality: params.get('q') || (mobile?'low':(localStorage.getItem('tw_q') || gpuTier.tier)), loadout: params.get('loadout') ? params.get('loadout').split(',').map(Number) : undefined, items: params.get('items') ? params.get('items').split(',') : undefined, aimAssist: params.get('aa') !== '0' && localStorage.getItem('tw_aa') !== '0' }, false);
