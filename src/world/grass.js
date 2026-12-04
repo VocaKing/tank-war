@@ -18,25 +18,32 @@ function bladeTexture(biome) {
   const ctx = canvas.getContext('2d');
   const random = new RNG(biome === 'desert' ? 91 : biome === 'forest' ? 63 : 44);
   const dry = biome === 'desert';
-  const amount = dry ? 36 : 62;
+  const amount = dry ? 44 : 84;
   for (let i = 0; i < amount; i++) {
     const x = random.range(17, size - 17);
     const base = size - random.range(0, 15);
     const height = size * random.range(0.30, 0.88);
     const lean = (x - size / 2) * 0.20 + random.range(-31, 31);
-    const width = random.range(1.12, 2.92);
+    const width = random.range(1.0, 3.3);
     const hue = dry ? random.range(33, 51) : random.range(65, 99);
     const sat = dry ? random.range(23, 37) : random.range(32, 53);
-    const value = random.range(30, 52);
+    const value = random.range(26, 58);
     const blade = ctx.createLinearGradient(x, base, x + lean, base - height);
     blade.addColorStop(0, `hsl(${hue},${sat}%,${value * 0.58}%)`);
     blade.addColorStop(0.68, `hsl(${hue},${sat}%,${value}%)`);
     blade.addColorStop(1, `hsl(${hue - 6},${sat * 0.86}%,${value * 1.18}%)`);
     ctx.fillStyle = blade;
+    const tipX = x + lean, tipY = base - height;
     ctx.beginPath(); ctx.moveTo(x - width, base);
-    ctx.quadraticCurveTo(x + lean * 0.28 - width, base - height * 0.62, x + lean, base - height);
-    ctx.quadraticCurveTo(x + lean * 0.28 + width, base - height * 0.64, x + width, base);
+    ctx.quadraticCurveTo(x + lean * 0.28 - width * 0.8, base - height * 0.62, tipX, tipY);
+    ctx.quadraticCurveTo(x + lean * 0.28 + width * 0.55, base - height * 0.6, x + width * 0.8, base);
+    ctx.closePath();
     ctx.fill();
+    // dry / yellowed blade tips on some blades
+    if (!dry && i % 5 == 2) {
+      ctx.strokeStyle = `hsla(${hue - 22},${sat * 0.8}%,${Math.min(70, value * 1.35)}%,0.55)`; ctx.lineWidth = Math.max(0.8, width * 0.45);
+      ctx.beginPath(); ctx.moveTo(x + lean * 0.55, base - height * 0.72); ctx.quadraticCurveTo(x + lean * 0.8, base - height * 0.86, tipX, tipY); ctx.stroke();
+    }
 
     // A few pale seed heads break up the silhouette without extra geometry.
     if (i % (dry ? 7 : 11) === 0) {
@@ -76,10 +83,22 @@ export class Grass {
           transformed.y *= fade;
           float gust = 0.6 + 0.4 * sin(uWind * 0.35 + ip.x * 0.02 + ip.z * 0.015);
           transformed.x += sin(uWind * 2.1 + ph) * 0.13 * position.y * position.y * gust; transformed.z += cos(uWind * 1.7 + ph) * 0.09 * position.y * position.y * gust;`);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= mix(0.42, 1.08, smoothstep(0.0, 0.8, vMapUv.y));');
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vTwClump;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          // slight arc: blades bend outward toward the tip so clumps are not flat vertical cards
+          float twArc = position.y * position.y;
+          transformed.x += (position.x) * 0.22 * twArc; transformed.z += (position.z) * 0.22 * twArc;
+          vTwClump = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTwClump;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          diffuseColor.rgb *= mix(0.42, 1.08, smoothstep(0.0, 0.8, vMapUv.y));
+          // per-clump tone: some tufts lush green, some dry straw, plus a soft tip brightening
+          vec3 twLush = vec3(0.88, 1.04, 0.86), twDry = vec3(1.22, 1.10, 0.70);
+          diffuseColor.rgb *= mix(twLush, twDry, smoothstep(0.35, 0.95, vTwClump));
+          diffuseColor.rgb *= 0.94 + 0.12 * vTwClump;`);
       foliageShading(sh, 0.06, 0.6, 'vMapUv.y');
     };
-    mat.customProgramCacheKey = () => 'grass5';
+    mat.customProgramCacheKey = () => 'grass6';
     const max = Math.ceil((Math.PI * R * R) / (this.spacing * this.spacing) * 1.05);
     this.mesh = new THREE.InstancedMesh(geo, mat, max); this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.castShadow = false;
     this.colors = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3); this.mesh.instanceColor = this.colors;
