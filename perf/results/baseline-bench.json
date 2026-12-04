@@ -1,0 +1,53 @@
+{
+ "note": "tools_bench.mjs results; times in ms since navigation start; SwiftShader box",
+ "runs": [
+  {
+   "label": "baseline-6a62776",
+   "map": "village",
+   "q": "high",
+   "tank": "sherman",
+   "viewport": [
+    960,
+    540
+   ],
+   "frames": 5,
+   "t": {
+    "menuReadyMs": 912,
+    "gameBuiltMs": 4290,
+    "firstFrameMs": 4307,
+    "postSeenMs": 4307,
+    "hdrSeenMs": 23151,
+    "envVisibleMs": 26012
+   },
+   "programs": 111,
+   "geometries": 253,
+   "textures": 92,
+   "heapMB": 263.1,
+   "scene": {
+    "objects": 1900,
+    "meshes": 1635
+   },
+   "hdri": true,
+   "post": true,
+   "derived": {
+    "buildMs": 3378,
+    "firstRenderMs": 17,
+    "envAfterFirstMs": 21705,
+    "compileAfterHdrMs": 2861
+   },
+   "frame": {
+    "frameMs_med": 1399.2,
+    "frameMs_p95": 5714.5,
+    "updateMs_med": 9.5,
+    "renderMs_med": 7.5,
+    "drawCalls_med": 856,
+    "triangles_med": 2796019
+   },
+   "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+   ],
+   "load": "4.33",
+   "at": "2026-12-04T14:45:09.005Z"
+  }
+ ]
+}

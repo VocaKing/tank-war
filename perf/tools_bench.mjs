@@ -28,7 +28,7 @@ import fs from 'fs'; import path from 'path';
 const base = process.argv[2] || 'http://localhost:4176/';
 const maps = (process.argv[3] || 'village').split(','); const quals = (process.argv[4] || 'high').split(','); const tank = process.argv[5] || 'sherman';
 const FRAMES = +(process.env.FRAMES || 10), W = +(process.env.W || 960), H = +(process.env.H || 540), SEED = process.env.SEED || 7, LABEL = process.env.LABEL || (process.env.DIST ? path.basename(process.env.DIST) : 'server');
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME || '/opt/google/chrome/chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
 const INIT = () => {
   const B = window.__bench = { t: {}, frames: [], stableN: 0 }; const now = () => performance.now();
   let _g, _r; Object.defineProperty(window, '__game', { configurable: true, get: () => _g, set: (v) => { _g = v; if (v && B.t.gameBuiltMs == null) B.t.gameBuiltMs = now(); } });

@@ -4,7 +4,7 @@
 // usage: node tools_qa_leak.mjs [base] [map] [q] [exits=3]   env DIST=<dist dir> serves that build via page.route
 import { chromium } from 'playwright'; import fs from 'fs'; import path from 'path';
 const base = process.argv[2] || 'http://localhost:4176/', map = process.argv[3] || 'village', q = process.argv[4] || 'low', N = +(process.argv[5] || 3);
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME || '/opt/google/chrome/chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
 const page = await browser.newPage({ viewport: { width: 800, height: 450 } }); const errs = [];
 page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 200)); }); page.on('pageerror', (e) => errs.push('pageerror ' + e.message.slice(0, 200)));
 if (process.env.DIST) await page.route('**/*', (rt) => { const u = new URL(rt.request().url()); if (!u.host.startsWith('localhost')) return rt.continue(); let f = path.join(process.env.DIST, decodeURIComponent(u.pathname)); if (u.pathname.endsWith('/')) f = path.join(f, 'index.html'); if (!fs.existsSync(f)) return rt.continue(); const ext = path.extname(f); rt.fulfill({ body: fs.readFileSync(f), contentType: { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.hdr': 'application/octet-stream' }[ext] }); });
