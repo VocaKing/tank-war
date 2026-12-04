@@ -38,8 +38,7 @@ function loadPbr(name, kind) {
     // allocation before uploading the decoded image at its actual size.
     texture.dispose();
     if (hi && !texture.userData.hi2k) {
-      // Defer the 2k fetch until a frame has been rendered with the 1k map.
-      requestAnimationFrame(() => requestAnimationFrame(() => {
+      // 1k is already downloaded; start 2k immediately so the final map arrives sooner.
       loader.load(sharedMediaUrl(`tex/${name}_${kind}_2k.jpg`), hiTex => {
         if (texture.userData.hi2k) return;
         texture.userData.hi2k = true;
@@ -47,7 +46,6 @@ function loadPbr(name, kind) {
         texture.dispose(); // free the 1k GPU storage; WebGL2 storage is immutable
         texture.needsUpdate = true;
       });
-      }));
     }
   });
   // TextureLoader swaps this image out as soon as the real map decodes.

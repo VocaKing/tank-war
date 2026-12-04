@@ -76,9 +76,9 @@ function start(opts, gesture = true) {
       const { team0, team1 } = match.lineup;
       const lineup = new Set([...team0, ...team1]);
       // Only the physics engine blocks the battle. Detailed tank GLBs (maus-engineering.glb is 8.8 MB)
-      // download in the background; each tank uses the detailed model if it is ready when the tank is
-      // spawned, otherwise the existing procedural fallback for the whole match (no mid-match swap,
-      // because armour hit detection raycasts the model meshes).
+      // download in the background; tanks spawn with the detailed model when it is already ready,
+      // otherwise the procedural fallback, then swap once the GLB is in, the tank is undamaged, and
+      // no shell is in flight (armour raycasts the model meshes).
       THREE.Cache.enabled = true; // dedupe shared armour-expansion textures referenced by several GLBs
       const detailedModels = Promise.all(Array.from(lineup, id => loadDetailedTankModel(TANK_BY_ID[id])));
       const physicsEngine = await initPhysics();

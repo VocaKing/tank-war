@@ -335,9 +335,9 @@ export class Tank {
     this.gunPitch=nextPitch;
     this.aimError=Math.abs(wrapAngle(yawT-this.turretYaw))+Math.abs(desiredPitch-this.gunPitch);
   }
-  // Swap a procedural fallback for the detailed GLB model once it has streamed in. Only done before the
-  // tank has been damaged and while it is intact, so armour hit detection (which raycasts the model
-  // meshes) never changes underneath a shot that is already in flight against a damaged vehicle.
+  // Swap a procedural fallback for the detailed GLB model once it has streamed in. Only done before
+  // the tank has been damaged, while it is intact, and (see Game._tryDetailedSwap) while no shell is
+  // in flight, so armour raycasts never change under a shot that is already in the air.
   upgradeDetailedModel() {
     const old = this.model;
     if (!hasDetailedTankModel(this.spec.id) || isDetailedModel(old)) return false;
