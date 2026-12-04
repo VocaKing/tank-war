@@ -459,7 +459,7 @@ function buildFarTerrain(mb) {
       const ndl = nrm.getX(v) * sd.x + nrm.getY(v) * sd.y + nrm.getZ(v) * sd.z;
       // Stronger lit/shadowed slope contrast so the ridge line reads as 3D form through the haze.
       const lit = smoothstep(-0.05, 0.9, ndl);
-      const shade = 0.44 + 0.86 * lit;
+      const shade = 0.36 + 1.00 * lit;
       // shadowed faces go cooler/bluer, sunlit faces slightly warmer: atmospheric form on the ridge
       const cool = 1.0 - lit;
       col[v * 3] *= shade * (1.0 - 0.10 * cool);
@@ -482,14 +482,14 @@ function buildFarTerrain(mb) {
             float rayF = abs( tF ) > 1e-3 ? ( 1.0 - exp( - tF ) ) / tF : 1.0 - 0.5 * tF;
             twDenF = fogDensity * ( twHFog.z + ( 1.0 - twHFog.z ) * camFF * rayF );
           }
-          float fogFactorF = ( 1.0 - exp( - twDenF * twDenF * vFogDepth * vFogDepth ) ) * 0.34;
+          float fogFactorF = ( 1.0 - exp( - twDenF * twDenF * vFogDepth * vFogDepth ) ) * 0.22;
           gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactorF );
         #else
           #include <fog_fragment>
         #endif
       #endif`);
   };
-  mat.customProgramCacheKey = () => 'far-terrain-haze2';
+  mat.customProgramCacheKey = () => 'far-terrain-haze3';
   const mesh = new THREE.Mesh(g, mat); mesh.name = 'farTerrain'; return mesh;
 }
 
