@@ -80,10 +80,10 @@ export function leafTexture(kind = 'broadleaf', opaque = false) {
     const S = 512; const [c, g] = canvas(S, S); const r = new RNG(kind.length * 977 + 3);
     if (opaque) { g.fillStyle = kind === 'dry' ? '#3a3624' : '#1b2814'; g.fillRect(0, 0, S, S); }
     const P = {
-      broadleaf: { hue: [85, 110], sat: [35, 55], lit: [18, 40], n: 900, size: [7, 14], round: 0.55 },
-      oak: { hue: [75, 100], sat: [30, 50], lit: [16, 34], n: 900, size: [8, 15], round: 0.7 },
-      birch: { hue: [70, 95], sat: [40, 60], lit: [24, 46], n: 1000, size: [5, 10], round: 0.6 },
-      bush: { hue: [80, 115], sat: [30, 50], lit: [14, 34], n: 1400, size: [5, 11], round: 0.5 },
+      broadleaf: { hue: [78, 104], sat: [34, 54], lit: [27, 52], n: 900, size: [7, 14], round: 0.55 },
+      oak: { hue: [70, 96], sat: [30, 50], lit: [24, 46], n: 900, size: [8, 15], round: 0.7 },
+      birch: { hue: [66, 92], sat: [38, 58], lit: [32, 56], n: 1000, size: [5, 10], round: 0.6 },
+      bush: { hue: [76, 108], sat: [30, 50], lit: [22, 44], n: 1400, size: [5, 11], round: 0.5 },
       dry: { hue: [45, 75], sat: [18, 35], lit: [22, 42], n: 1300, size: [4, 8], round: 0.45 },
     }[kind];
     // twigs
@@ -115,7 +115,7 @@ export function needleTexture() {
         const w = (1 - t * 0.6) * 46;
         for (let s = -1; s <= 1; s += 2) for (let k = 0; k < 4; k++) {
           const na = ang + s * r.range(0.7, 1.2);
-          g.strokeStyle = hsl(r.range(95, 135), r.range(25, 45), r.range(10, 26)); g.lineWidth = r.range(1.5, 3);
+          g.strokeStyle = hsl(r.range(88, 126), r.range(26, 46), r.range(16, 36)); g.lineWidth = r.range(1.5, 3);
           g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(na) * w * r.range(0.6, 1), y + Math.sin(na) * w * r.range(0.6, 1)); g.stroke();
         }
       }

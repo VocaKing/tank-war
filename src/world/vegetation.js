@@ -35,9 +35,17 @@ function foliageMaterial(tex, color = 0xffffff, sway = 1) {
         float ph = ip.x * 0.07 + ip.z * 0.05;
         transformed.x += sin(uWind * 1.3 + ph + position.y * 0.3) * 0.012 * hgt * ${sway.toFixed(2)};
         transformed.z += cos(uWind * 1.1 + ph * 1.3) * 0.009 * hgt * ${sway.toFixed(2)};`);
-    foliageShading(sh, 0.04, 0.5);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vTwLeafH;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTwLeafH = position.y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTwLeafH;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float twTop = smoothstep(1.5, 13.0, vTwLeafH);
+        diffuseColor.rgb *= mix(0.84, 1.14, twTop);
+        float twLeafLum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+        diffuseColor.rgb = mix(vec3(twLeafLum), diffuseColor.rgb, 1.12);`);
+    foliageShading(sh, 0.07, 0.62);
   };
-  m.customProgramCacheKey = () => 'foliage5' + sway;
+  m.customProgramCacheKey = () => 'foliage6' + sway;
   return m;
 }
 
@@ -188,7 +196,7 @@ export class Vegetation {
     for (const ch of this.chunks.values()) {
       ch.meshes = {};
       for (const [type, list] of Object.entries(ch.items)) {
-        const tc = new THREE.Color(); const pair = [0, 1].map((lod) => { const im = new THREE.InstancedMesh(this.geos[type][lod], this.mats[type], list.length); list.forEach((rec, i) => { im.setMatrixAt(i, rec.matrix); rec['idx'] = i; const h = ((rec.x * 0.731 + rec.z * 0.377) % 1 + 1) % 1, h2 = ((rec.x * 0.173 - rec.z * 0.911) % 1 + 1) % 1; tc.setRGB(0.84 + h * 0.26 + h2 * 0.06, 0.86 + h * 0.22, 0.82 + h2 * 0.2); im.setColorAt(i, tc); }); im.castShadow = lod === 0; im.receiveShadow = lod === 0; im.computeBoundingSphere(); this.group.add(im); return im; });
+        const tc = new THREE.Color(); const pair = [0, 1].map((lod) => { const im = new THREE.InstancedMesh(this.geos[type][lod], this.mats[type], list.length); list.forEach((rec, i) => { im.setMatrixAt(i, rec.matrix); rec['idx'] = i; const h = ((rec.x * 0.731 + rec.z * 0.377) % 1 + 1) % 1, h2 = ((rec.x * 0.173 - rec.z * 0.911) % 1 + 1) % 1; tc.setRGB(0.84 + h * 0.26 + h2 * 0.06, 0.86 + h * 0.22, 0.82 + h2 * 0.2); im.setColorAt(i, tc); }); im.castShadow = lod === 0; im.receiveShadow = lod === 0 || quality !== 'low'; im.computeBoundingSphere(); this.group.add(im); return im; });
         ch.meshes[type] = pair;
       }
     }
