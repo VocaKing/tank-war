@@ -586,12 +586,12 @@ function waterMaterial(quality, def) {
         // Soft sky fill at grazing angles (broad, not ripple-streaked) so distant water keeps the
         // light silvery tone of reflected sky without the blown white streaks of a mirror surface.
         float fresW = pow(1.0 - ndvL, 2.5);
-        reflectedLight.indirectDiffuse += vec3(0.16, 0.19, 0.21) * fresW;
+        reflectedLight.indirectDiffuse += vec3(0.30, 0.34, 0.37) * fresW;
         reflectedLight.indirectSpecular *= 0.8;
         reflectedLight.directSpecular *= 0.45;
       }`);
   };
-  m.customProgramCacheKey = () => (detail ? 'detailed-inland-water9-' : 'low-inland-water9-') + (def.id || 'x');
+  m.customProgramCacheKey = () => (detail ? 'detailed-inland-water10-' : 'low-inland-water10-') + (def.id || 'x');
   return m;
 }
 function buildWater(mb, mat) {
