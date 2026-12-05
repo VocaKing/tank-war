@@ -606,17 +606,17 @@ function waterMaterial(quality, def) {
           diffuseColor.rgb *= mix(shallowTint, deepTint, deepW);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * midTint, midW * 0.7);
           ${detail ? `diffuseColor.rgb *= 0.97 + caustic * 0.08 * (1.0 - deepW);` : ''}
-          // Wet shoreline: dark warm mud. Also crush the bright near-zero depth band that
-          // reads as a pale fringe where the water mesh overhangs the bank.
-          float shore = smoothstep(-0.01, 0.05, dd) * (1.0 - smoothstep(0.1, 0.65, dd));
-          float rim = 1.0 - smoothstep(0.0, 0.12, dd);
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.24, 0.18, 0.13), max(shore, rim) * 0.97);
-          // Sparse mid-channel foam flecks only; never near the waterline.
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.38, 0.46, 0.44), foam * 0.08 * (1.0 - rim) * midW);
-          // Fade the overhanging mesh edge so no bright ribbon remains.
+          // Wet shoreline: dark warm mud. Crush + alpha-kill the near-zero overhang band
+          // that otherwise reads as a pale fringe against the bank.
+          float shore = smoothstep(-0.01, 0.06, dd) * (1.0 - smoothstep(0.12, 0.7, dd));
+          float rim = 1.0 - smoothstep(0.0, 0.18, dd);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.20, 0.15, 0.11), max(shore, rim * 0.85) * 0.98);
+          // No foam near the waterline.
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.44, 0.42), foam * 0.06 * (1.0 - rim) * midW);
+          // Aggressive edge fade: overhang mesh goes nearly invisible before the pale band can show.
           diffuseColor.a = mix(0.55, 0.98, deepW) * submerged;
-          diffuseColor.a *= mix(0.25, 1.0, smoothstep(-0.02, 0.1, dd));
-          diffuseColor.a = mix(diffuseColor.a, max(diffuseColor.a, 0.9), shore * (1.0 - rim));
+          diffuseColor.a *= mix(0.05, 1.0, smoothstep(-0.01, 0.16, dd));
+          diffuseColor.a = mix(diffuseColor.a, max(diffuseColor.a, 0.88), shore * (1.0 - rim));
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       {
@@ -629,7 +629,7 @@ function waterMaterial(quality, def) {
         reflectedLight.directSpecular *= 0.18;
       }`);
   };
-  m.customProgramCacheKey = () => (detail ? 'detailed-inland-water13-' : 'low-inland-water13-') + (def.id || 'x');
+  m.customProgramCacheKey = () => (detail ? 'detailed-inland-water14-' : 'low-inland-water14-') + (def.id || 'x');
   return m;
 }
 function buildWater(mb, mat) {
@@ -637,7 +637,7 @@ function buildWater(mb, mat) {
   for (const rv of mb.rivers) {
     if (rv.dry) continue;
     const pts = rv.pts, pos = [], uv = [], depth = [], flow = [], idx = [];
-    const half = rv.width / 2 + 2.5;
+    const half = rv.width / 2 + 1.6;
     const lanes = mb.quality === 'high' ? 13 : 9;
     let along = 0;
     for (let i = 0; i < pts.length; i++) {
@@ -672,14 +672,14 @@ function buildWater(mb, mat) {
   }
   for (const lk of mb.lakes) {
     const segments = mb.quality === 'high' ? 80 : mb.quality === 'medium' ? 64 : 48;
-    const geometry = new THREE.RingGeometry(0, lk.r + 6, segments, segments / 4);
+    const geometry = new THREE.RingGeometry(0, lk.r + 4.2, segments, segments / 4);
     geometry.rotateX(-Math.PI / 2);
     const position = geometry.attributes.position, uv = geometry.attributes.uv;
     const depth = new Float32Array(position.count), flow = new Float32Array(position.count * 2);
     for (let i = 0; i < position.count; i++) {
       depth[i] = lk.wl - mb.t.height(lk.x + position.getX(i), lk.z + position.getZ(i));
-      flow[i * 2] = -position.getZ(i) / (lk.r + 6) * 0.14;
-      flow[i * 2 + 1] = position.getX(i) / (lk.r + 6) * 0.14;
+      flow[i * 2] = -position.getZ(i) / (lk.r + 4.2) * 0.14;
+      flow[i * 2 + 1] = position.getX(i) / (lk.r + 4.2) * 0.14;
       uv.setXY(i, uv.getX(i) * lk.r / 6, uv.getY(i) * lk.r / 6);
     }
     geometry.setAttribute('waterDepth', new THREE.BufferAttribute(depth, 1));
