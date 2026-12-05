@@ -183,11 +183,21 @@ function terrainMaterial(def, quality) {
           furrowRelief *= cos(rows);
         }
         if (terrainDetail == 1) {
-          float windRows = dot(vWP.xz, vec2(0.8, 0.6)) * mix(11.0, 14.0, br2) + br * 6.8;
-          float ripples = naturalDetail * w.x * smoothstep(0.14, 0.48, br2);
-          col *= 1.0 + ripples * (0.095 * sin(windRows) + 0.027 * sin(2.0 * windRows));
-          ripple = cos(windRows) * ripples;
-          col = mix(col, col * vec3(1.20, 1.08, 0.87), looseEdge * 0.52);
+          // Wind-blown sand: skewed crest profile (gentle windward / steep lee), warped rows,
+          // and a stronger amplitude so ripples read up close without noisy tiling.
+          vec2 windDir = normalize(vec2(0.82, 0.57));
+          vec2 windAcross = vec2(-windDir.y, windDir.x);
+          float warp = (br - 0.5) * 4.6 + (br2 - 0.5) * 2.8 + sin(dot(vWP.xz, windAcross) * 0.55) * 1.1;
+          float rowPhase = dot(vWP.xz, windDir) * mix(9.5, 13.5, br2) + warp;
+          float th = rowPhase; float sk = th + 0.72 * sin(th);
+          float crest = sin(sk);
+          float lee = cos(sk) * (1.0 + 0.7 * cos(th));
+          float sandMask = naturalDetail * w.x * (1.0 - w.y * 0.55) * smoothstep(0.08, 0.42, br2);
+          float nearFade = 1.0 - smoothstep(22.0, 95.0, camD);
+          float ripples = sandMask * nearFade;
+          col *= 1.0 + ripples * (0.22 * crest + 0.06 * sin(2.0 * sk));
+          ripple = lee * ripples;
+          col = mix(col, col * vec3(1.28, 1.12, 0.86), looseEdge * 0.62);
         }
         if (terrainDetail == 2) {
           float humus = smoothstep(0.28, 0.61, br * 0.7 + br2 * 0.53) * w.x;
@@ -227,22 +237,43 @@ function terrainMaterial(def, quality) {
             col *= mix(vec3(1.0), mix(litter, mossy, macroPatch), open);
             col *= 0.86 + 0.28 * nMed * open + (1.0 - open);
           } else {
-            // desert: pale wind-blown sand <-> darker compacted gravel/ochre pans
-            vec3 pale = vec3(1.30, 1.22, 1.04), pan = vec3(0.56, 0.50, 0.43);
-            col *= mix(vec3(1.0), mix(pale, pan, macroPatch), open);
-            float ochre = smoothstep(0.50, 0.70, nEarth) * open;
-            col *= mix(vec3(1.0), vec3(1.22, 0.84, 0.50), ochre * 0.9);
-            // broad dune-field brightness drift (~300 m) separates sun-bleached flats from darker gravel
-            float duneDrift = twVN(q / 140.0 + 23.0) * 0.65 + twVN(wp / 60.0 + 31.0) * 0.35;
-            duneDrift = clamp((duneDrift - 0.5) * 1.8 + 0.5, 0.0, 1.0);
-            col *= mix(1.0, 0.76 + 0.48 * duneDrift, open);
-            col *= 0.92 + 0.16 * nMed;
+            // desert: hard-edged sand pans + colour drift that read in overview AND close-up.
+            // Large pans (~70-160 m): bleached wind sand vs dark compacted gravel — hard enough for overview.
+            float panNoise = twVN(q / 78.0 + 7.4) * 0.52 + twVN(q / 36.0 + 19.2) * 0.33 + twVN(wp / 16.0 + 3.8) * 0.15;
+            panNoise = clamp((panNoise - 0.5) * 3.2 + 0.5, 0.0, 1.0);
+            float panHard = smoothstep(0.38, 0.55, panNoise);
+            // Mid-scale (~20-50 m) ochre / grey gravel drift between pans.
+            float midDrift = twVN(q / 44.0 + 33.1) * 0.6 + twVN(wp / 14.0 + 12.0) * 0.4;
+            midDrift = clamp((midDrift - 0.5) * 2.6 + 0.5, 0.0, 1.0);
+            vec3 bleach = vec3(1.55, 1.38, 1.12);
+            vec3 gravelPan = vec3(0.32, 0.27, 0.22);
+            vec3 ochre = vec3(1.48, 0.82, 0.40);
+            vec3 greyDust = vec3(0.70, 0.66, 0.60);
+            // Base: bleach flats <-> dark pans (hard enough to see from the overview camera).
+            col *= mix(vec3(1.0), mix(bleach, gravelPan, panHard), open);
+            // Layer-B dry ground already in the splat reinforces pans without new textures.
+            col = mix(col, col * vec3(0.72, 0.58, 0.42), w.y * open * 0.85);
+            // Ochre streaks and cooler grey dust between pans.
+            float ochreW = smoothstep(0.55, 0.78, midDrift) * (1.0 - panHard * 0.65) * open;
+            float greyW = smoothstep(0.22, 0.40, midDrift) * (1.0 - smoothstep(0.55, 0.75, midDrift)) * open;
+            col = mix(col, col * ochre, ochreW * 0.78);
+            col = mix(col, col * greyDust, greyW * 0.55);
+            // Broad brightness bands (~250 m) so dune fields don't look one flat value.
+            float duneDrift = twVN(q / 160.0 + 23.0) * 0.62 + twVN(wp / 70.0 + 31.0) * 0.38;
+            duneDrift = clamp((duneDrift - 0.5) * 2.1 + 0.5, 0.0, 1.0);
+            col *= mix(1.0, mix(0.78, 1.18, duneDrift), open);
+            // Cracked pan micro-variation (cheap, no extra samples beyond value noise).
+            float cracks = abs(twVN(wp / 3.4 + 8.1) - 0.5) * 2.0;
+            col *= 1.0 - panHard * open * smoothstep(0.55, 0.85, cracks) * 0.18;
+            // Fine grain modulation so close-ups aren't a flat fill.
+            col *= mix(1.0, 0.88 + 0.24 * nMed, open);
+            tRough = mix(tRough, mix(0.97, 0.78, panHard), open * 0.55);
           }
         }
-        float bankWet = vTerrainLight.y * mix(0.45, 1.0, smoothstep(0.15, 0.65, br * 0.8 + br2 * 0.3));
-        vec3 wetTint = terrainDetail == 1 ? vec3(0.88, 0.75, 0.64) : vec3(0.59, 0.65, 0.52);
-        col *= mix(vec3(1.0), wetTint, bankWet);
-        tRough = mix(tRough, terrainDetail == 1 ? 0.89 : 0.55, bankWet * 0.85);
+        float bankWet = vTerrainLight.y * mix(0.55, 1.0, smoothstep(0.12, 0.7, br * 0.8 + br2 * 0.3));
+        vec3 wetTint = terrainDetail == 1 ? vec3(0.78, 0.64, 0.52) : terrainDetail == 2 ? vec3(0.52, 0.58, 0.46) : vec3(0.52, 0.58, 0.44);
+        col *= mix(vec3(1.0), wetTint, bankWet * 1.15);
+        tRough = mix(tRough, terrainDetail == 1 ? 0.92 : 0.5, bankWet * 0.9);
         diffuseColor.rgb *= col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(tRough, 0.95, far * 0.5);')
       .replace('#include <aomap_fragment>', 'tAO *= vTerrainLight.z; reflectedLight.indirectDiffuse *= tAO; reflectedLight.indirectSpecular *= tAO * tAO; reflectedLight.directDiffuse *= mix(1.0, tAO, 0.5) * vTerrainLight.x; reflectedLight.directSpecular *= vTerrainLight.x;')
@@ -260,7 +291,7 @@ function terrainMaterial(def, quality) {
             if (w.w > 0.0) sampleN += surfaceTex(nD, wp, dx, dy, sD) * w.w;
             vec3 nm = mix(vec3(0.0, 0.0, 1.0), sampleN * 2.0 - 1.0, resolvedSurface);
             nm.xy *= (1.0 - far * 0.7) * 0.9;
-            nm.xy += vec2(0.8, 0.6) * ripple * 0.24 + furrowDir * furrowRelief * 0.23;
+            nm.xy += vec2(0.8, 0.6) * ripple * 0.38 + furrowDir * furrowRelief * 0.23;
             vec3 worldX = (viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz;
             vec3 worldZ = (viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz;
             vec3 tangent = worldX - normal * dot(normal, worldX);
@@ -282,7 +313,7 @@ function terrainMaterial(def, quality) {
           #endif
         }`);
   };
-  m.customProgramCacheKey = () => 'terrain16-' + def.id + '-' + quality;
+  m.customProgramCacheKey = () => 'terrain19-' + def.id + '-' + quality;
   return m;
 }
 
@@ -502,7 +533,7 @@ function waterMaterial(quality, def) {
   const m = new THREE.MeshPhysicalMaterial({
     // waterDeep is sRGB (same as the old 0x1d3a3c hex). Passing r,g,b without a
     // color space would treat them as linear and make the river look like a pale pool.
-    color: new THREE.Color().setRGB(...deep, THREE.SRGBColorSpace), roughness: 0.5, transparent: true, opacity: 0.9,
+    color: new THREE.Color().setRGB(...deep, THREE.SRGBColorSpace), roughness: 0.42, transparent: true, opacity: 0.9,
     normalMap: nt, ior: 1.33, side: THREE.DoubleSide, forceSinglePass: true,
   });
   const uShallow = { value: new THREE.Vector3(...shallow) };
@@ -530,14 +561,17 @@ function waterMaterial(quality, def) {
       uniform float uT; uniform vec3 uShallow, uDeep;`)
       .replace('#include <normal_fragment_maps>', `{
         vec2 p = vWPw.xz; float dist = length(vWPw - cameraPosition);
-        vec3 n1 = texture2D(normalMap, p / 9.0 - vWaterFlow * (uT * 0.021)).xyz * 2.0 - 1.0;
-        vec3 n3 = texture2D(normalMap, p / 31.0 + vec2(uT * 0.006, -uT * 0.009)).xyz * 2.0 - 1.0;
-        vec2 slope = n1.xy * 0.55 + n3.xy * 0.5;
+        vec3 n1 = texture2D(normalMap, p / 7.5 - vWaterFlow * (uT * 0.028)).xyz * 2.0 - 1.0;
+        vec3 n3 = texture2D(normalMap, p / 26.0 + vec2(uT * 0.008, -uT * 0.011)).xyz * 2.0 - 1.0;
+        vec2 slope = n1.xy * 0.85 + n3.xy * 0.7;
         ${detail ? `
-          vec3 n2 = texture2D(normalMap, p / 3.1 - (vWaterFlow * 0.038 + vec2(-0.007, 0.005)) * uT).xyz * 2.0 - 1.0;
-          slope += n2.xy * 0.42 * (1.0 - smoothstep(20.0, 120.0, dist));` : ''}
-        float fade = 1.0 - smoothstep(40.0, 400.0, dist) * 0.7;
-        vec2 s = slope * 0.2 * fade;
+          vec3 n2 = texture2D(normalMap, p / 2.4 - (vWaterFlow * 0.055 + vec2(-0.009, 0.006)) * uT).xyz * 2.0 - 1.0;
+          slope += n2.xy * 0.7 * (1.0 - smoothstep(16.0, 100.0, dist));
+          // Slow cross-swell so rivers keep a readable ripple texture without mirror streaks.
+          vec3 n4 = texture2D(normalMap, p / 42.0 + vec2(-uT * 0.004, uT * 0.005)).xyz * 2.0 - 1.0;
+          slope += n4.xy * 0.45;` : ''}
+        float fade = 1.0 - smoothstep(30.0, 360.0, dist) * 0.55;
+        vec2 s = slope * 0.48 * fade;
         normal = normalize((viewMatrix * vec4(s.x, 1.0, s.y, 0.0)).xyz);
       }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -550,52 +584,52 @@ function waterMaterial(quality, def) {
           float across = vWaterUV.y * 22.0;
           float ribbons = 0.5 + 0.5 * sin(across + sin(stream * 0.52) * 1.4);
           float breaks = 0.5 + 0.5 * sin(stream + across * 0.4);
-          // Foam starts after a 3.5 cm wet edge and needs a stronger noise peak
-          // so the waterline is not a continuous white rim.
-          float foam = smoothstep(0.035, 0.11, vWaterDepth) * (1.0 - smoothstep(0.16, 0.52, vWaterDepth))
-                     * smoothstep(0.72, 0.95, ribbons * breaks) * mix(0.22, 1.0, current);
+          // Foam only as sparse, current-driven patches — never a continuous pale rim.
+          float foam = smoothstep(0.08, 0.22, vWaterDepth) * (1.0 - smoothstep(0.35, 0.95, vWaterDepth))
+                     * smoothstep(0.82, 0.98, ribbons * breaks) * mix(0.08, 0.85, current);
           vec3 shallows = uShallow;
           ${detail ? `
             float crestA = sin(vWPw.x * 2.1 + cos(vWPw.z * 2.6 + uT * 0.24));
             float crestB = sin(vWPw.z * 1.9 - vWPw.x * 1.2 - uT * 0.34);
             float caustic = pow(1.0 - abs(crestA * crestB), 4.0);
-            shallows *= 0.90 + caustic * 0.28;
-            float drift = smoothstep(0.82, 0.99, ribbons) * smoothstep(0.68, 0.98, breaks);
-            foam += drift * (1.0 - deep) * current * 0.18 * submerged;` : ''}
-          // Depth gradient on top of the lit material colour (keeps the original brightness):
-          // lighter, clearer green shallows near the banks, darker teal mid-channel.
+            shallows *= 0.90 + caustic * 0.22;
+            float drift = smoothstep(0.88, 0.995, ribbons) * smoothstep(0.78, 0.99, breaks);
+            foam += drift * (1.0 - deep) * current * 0.10 * submerged;` : ''}
+          // Depth: muted olive bank -> saturated teal mid -> dark teal deep. Avoid milky cyan fill.
           float dd = max(vWaterDepth, 0.0);
-          float deepW = smoothstep(0.2, 2.4, dd);
-          vec3 shallowTint = vec3(3.4, 3.0, 1.7);
-          vec3 deepTint = vec3(1.05, 1.25, 1.35);
-          diffuseColor.rgb *= mix(1.6, 1.1, ndv);
+          float deepW = smoothstep(0.08, 1.55, dd);
+          float midW = smoothstep(0.04, 0.45, dd) * (1.0 - smoothstep(0.7, 1.8, dd));
+          vec3 shallowTint = vec3(1.45, 1.70, 1.25);
+          vec3 midTint = vec3(0.85, 1.45, 1.40);
+          vec3 deepTint = vec3(0.42, 0.78, 0.92);
+          diffuseColor.rgb *= mix(1.2, 0.95, ndv);
           diffuseColor.rgb *= mix(shallowTint, deepTint, deepW);
-          ${detail ? `diffuseColor.rgb *= 0.95 + caustic * 0.14 * (1.0 - deepW);` : ''}
-          // Wet shoreline: dark warm wet-mud band right at the waterline, visible against the lighter shallows.
-          float shore = smoothstep(-0.02, 0.03, dd) * (1.0 - smoothstep(0.05, 0.45, dd));
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.36, 0.27), shore * 0.85);
-          // foam: thin pale broken line just inside the wet band
-          float foamLine = smoothstep(0.04, 0.10, dd) * (1.0 - smoothstep(0.14, 0.38, dd))
-                         * smoothstep(0.40, 0.80, ribbons * 0.6 + breaks * 0.4);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.58, 0.52), max(foam * 0.35, foamLine * 0.3));
-          // Shallows clearer (bed shows), deep opaque.
-          diffuseColor.a = mix(0.72, 0.95, deepW) * submerged;
-          diffuseColor.a = mix(diffuseColor.a, max(diffuseColor.a, 0.88), shore);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * midTint, midW * 0.7);
+          ${detail ? `diffuseColor.rgb *= 0.97 + caustic * 0.08 * (1.0 - deepW);` : ''}
+          // Wet shoreline: dark warm mud. Crush + alpha-kill the near-zero overhang band
+          // that otherwise reads as a pale fringe against the bank.
+          float shore = smoothstep(-0.01, 0.06, dd) * (1.0 - smoothstep(0.12, 0.7, dd));
+          float rim = 1.0 - smoothstep(0.0, 0.18, dd);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.20, 0.15, 0.11), max(shore, rim * 0.85) * 0.98);
+          // No foam near the waterline.
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.44, 0.42), foam * 0.06 * (1.0 - rim) * midW);
+          // Aggressive edge fade: overhang mesh goes nearly invisible before the pale band can show.
+          diffuseColor.a = mix(0.55, 0.98, deepW) * submerged;
+          diffuseColor.a *= mix(0.05, 1.0, smoothstep(-0.01, 0.16, dd));
+          diffuseColor.a = mix(diffuseColor.a, max(diffuseColor.a, 0.88), shore * (1.0 - rim));
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       {
-        // Soften sky/sun reflections: less at grazing angles, rougher look, so the body colour and
-        // depth gradient stay visible instead of being covered by white ripple streaks.
+        // Soft sky fill + restrained specular: keep teal body colour and ripple normals
+        // without the blown white streaks of a mirror river.
         float ndvL = abs(dot(normalize(cameraPosition - vWPw), vec3(0.0, 1.0, 0.0)));
-        // Soft sky fill at grazing angles (broad, not ripple-streaked) so distant water keeps the
-        // light silvery tone of reflected sky without the blown white streaks of a mirror surface.
-        float fresW = pow(1.0 - ndvL, 2.5);
-        reflectedLight.indirectDiffuse += vec3(0.30, 0.34, 0.37) * fresW;
-        reflectedLight.indirectSpecular *= 0.8;
-        reflectedLight.directSpecular *= 0.45;
+        float fresW = pow(1.0 - ndvL, 3.0);
+        reflectedLight.indirectDiffuse += vec3(0.14, 0.20, 0.24) * fresW;
+        reflectedLight.indirectSpecular *= 0.4;
+        reflectedLight.directSpecular *= 0.18;
       }`);
   };
-  m.customProgramCacheKey = () => (detail ? 'detailed-inland-water10-' : 'low-inland-water10-') + (def.id || 'x');
+  m.customProgramCacheKey = () => (detail ? 'detailed-inland-water14-' : 'low-inland-water14-') + (def.id || 'x');
   return m;
 }
 function buildWater(mb, mat) {
@@ -603,7 +637,7 @@ function buildWater(mb, mat) {
   for (const rv of mb.rivers) {
     if (rv.dry) continue;
     const pts = rv.pts, pos = [], uv = [], depth = [], flow = [], idx = [];
-    const half = rv.width / 2 + 2.5;
+    const half = rv.width / 2 + 1.6;
     const lanes = mb.quality === 'high' ? 13 : 9;
     let along = 0;
     for (let i = 0; i < pts.length; i++) {
@@ -638,14 +672,14 @@ function buildWater(mb, mat) {
   }
   for (const lk of mb.lakes) {
     const segments = mb.quality === 'high' ? 80 : mb.quality === 'medium' ? 64 : 48;
-    const geometry = new THREE.RingGeometry(0, lk.r + 6, segments, segments / 4);
+    const geometry = new THREE.RingGeometry(0, lk.r + 4.2, segments, segments / 4);
     geometry.rotateX(-Math.PI / 2);
     const position = geometry.attributes.position, uv = geometry.attributes.uv;
     const depth = new Float32Array(position.count), flow = new Float32Array(position.count * 2);
     for (let i = 0; i < position.count; i++) {
       depth[i] = lk.wl - mb.t.height(lk.x + position.getX(i), lk.z + position.getZ(i));
-      flow[i * 2] = -position.getZ(i) / (lk.r + 6) * 0.14;
-      flow[i * 2 + 1] = position.getX(i) / (lk.r + 6) * 0.14;
+      flow[i * 2] = -position.getZ(i) / (lk.r + 4.2) * 0.14;
+      flow[i * 2 + 1] = position.getX(i) / (lk.r + 4.2) * 0.14;
       uv.setXY(i, uv.getX(i) * lk.r / 6, uv.getY(i) * lk.r / 6);
     }
     geometry.setAttribute('waterDepth', new THREE.BufferAttribute(depth, 1));

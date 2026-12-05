@@ -180,7 +180,7 @@ function landscapeDebris(map, quality, add) {
   };
   if (biome === 'forest') {
     // Occasional deadfall around trees and glades, approximately following the ground.
-    const chance = quality === 'high' ? 0.22 : 0.13;
+    const chance = quality === 'high' ? 0.26 : 0.13;
     for (const tree of map.trees) {
       if (rng.next() >= chance || Math.max(Math.abs(tree.x), Math.abs(tree.z)) > map.play) continue;
       const yaw = rng.range(0, Math.PI * 2), reach = rng.range(2, 5);
@@ -200,7 +200,7 @@ function landscapeDebris(map, quality, add) {
     for (const b of map.buildings) {
       if (!b.ruined) continue;
       const cos = Math.cos(b.rot), sin = Math.sin(b.rot);
-      for (let i = 0, count = quality === 'high' ? 27 : 16; i < count; i++) {
+      for (let i = 0, count = quality === 'high' ? 30 : 16; i < count; i++) {
         const side = rng.next() < 0.5 ? -1 : 1;
         const bx = side * (b.w / 2 + rng.range(1.7, 3.5)), bz = rng.range(-b.d * 0.51, b.d * 0.51);
         const x = b.x + bx * cos + bz * sin, z = b.z - bx * sin + bz * cos;
@@ -218,7 +218,7 @@ function landscapeDebris(map, quality, add) {
     if (rock.s < 1.4 || rng.next() < 0.35) continue;
     t.normal(rock.x, rock.z, normal);
     const downhill = Math.atan2(normal.x, normal.z);
-    for (let i = 0, count = quality === 'high' ? 9 : 5; i < count; i++) {
+    for (let i = 0, count = quality === 'high' ? 10 : 5; i < count; i++) {
       const a = downhill + rng.range(-1.4, 1.4), d = rock.s * rng.range(1.3, 4);
       const x = rock.x + Math.sin(a) * d, z = rock.z + Math.cos(a) * d;
       const y = heightAt(x, z);
@@ -232,13 +232,71 @@ function landscapeDebris(map, quality, add) {
   }
 }
 
+
+function shorelineLitter(map, quality, add) {
+  if (quality !== 'high') return;
+  const t = map.t, biome = map.def.id;
+  const rng = new RNG(map.def.seed + 44117);
+  const palette = (biome === 'desert'
+    ? [0x9b7456, 0xc7a484, 0x89674d, 0xb29173, 0x6e5a45]
+    : biome === 'forest'
+      ? [0x65665a, 0x747b6c, 0x544539, 0x8a8275, 0x3f4638]
+      : [0x82735c, 0x989080, 0x706c60, 0xa69e83, 0x5c5346]).map(c => new THREE.Color(c));
+  const step = quality === 'high' ? 7.0 : 7.5;
+  const play = map.play;
+  for (let z = -play; z < play; z += step) {
+    for (let x = -play; x < play; x += step) {
+      const px = x + rng.range(0, step), pz = z + rng.range(0, step);
+      const k = t.idx(t.x2i(px), t.x2i(pz));
+      const bank = t.maskB[k];
+      if (bank < 0.18) continue;
+      if (t.occ[k] !== OCC.FREE && t.occ[k] !== OCC.TREE) continue;
+      const y = t.height(px, pz);
+      if (t.waterLevel(px, pz) > y - 0.04) continue;
+      if (rng.next() > (quality === 'high' ? 0.26 : 0.22) * Math.min(1, bank + 0.15)) continue;
+      const size = rng.range(0.08, 0.28) * (0.7 + bank);
+      add('rubble', px, y + size * 0.12, pz, rng.range(0, Math.PI * 2),
+        size, size * 0.45, size * 0.8, rng.pick(palette), rng.range(-0.35, 0.35));
+    }
+  }
+}
+
+function desertOpenLitter(map, quality, add) {
+  if (map.def.id !== 'desert' || quality !== 'high') return;
+  const t = map.t;
+  const rng = new RNG(map.def.seed + 90211);
+  const shale = [0x9b7456, 0xc7a484, 0x89674d, 0xb29173, 0x6e5340, 0xd2b48c].map(c => new THREE.Color(c));
+  const step = quality === 'high' ? 22 : 18;
+  for (let z = -map.play; z < map.play; z += step) {
+    for (let x = -map.play; x < map.play; x += step) {
+      // Prefer open flats away from the dense town core.
+      const px = x + rng.range(0, step), pz = z + rng.range(0, step);
+      if (Math.hypot(px, pz) < 210) continue;
+      if (t.occAt(px, pz) !== OCC.FREE) continue;
+      const y = t.height(px, pz);
+      if (t.waterLevel(px, pz) > y - 0.1) continue;
+      if (map.slope(px, pz) > 0.28) continue;
+      if (rng.next() > (quality === 'high' ? 0.16 : 0.18)) continue;
+      const n = 1 + (quality === 'high' && rng.next() < 0.45 ? 1 : 0) + (quality === 'high' && rng.next() < 0.2 ? 1 : 0);
+      for (let i = 0; i < n; i++) {
+        const ox = px + rng.range(-1.8, 1.8), oz = pz + rng.range(-1.8, 1.8);
+        if (t.occAt(ox, oz) !== OCC.FREE) continue;
+        const oy = t.height(ox, oz);
+        const size = rng.range(0.10, 0.36);
+        add('scree', ox, oy + size * 0.1, oz, rng.range(0, Math.PI * 2),
+          size * 0.75, size * 0.28, size * 1.1, rng.pick(shale), rng.range(-0.25, 0.25));
+      }
+    }
+  }
+}
+
 export class GroundDetails {
   constructor(scene, map, quality) {
     this.group = new THREE.Group();
     this.group.name = 'ground details';
     scene.add(this.group);
     this.radius = quality === 'high' ? 125 : quality === 'medium' ? 95 : 68;
-    const spacing = quality === 'high' ? 8 : quality === 'medium' ? 11 : 17;
+    const spacing = quality === 'high' ? 7 : quality === 'medium' ? 11 : 17;
     const tiles = new Map();
     const random = new RNG(map.def.seed + 13251);
     const palette = PALETTES[map.def.id].map(color => new THREE.Color(color));
@@ -250,7 +308,7 @@ export class GroundDetails {
         const bank = t.maskB[index];
         const shoulder = map.roadDetail[index * 3 + 2] * (1 - t.road[index]);
         const stone = map.splat[index * 4 + 2];
-        const chance = 0.13 + shoulder * 0.48 + stone * 0.25 + bank * 0.19;
+        const chance = (quality === 'high' ? 0.17 : 0.13) + shoulder * 0.48 + stone * 0.26 + bank * 0.22;
         if (random.next() > chance) continue;
         const tx = Math.floor(cx / 64), tz = Math.floor(cz / 64);
         const key = tx + ':' + tz;
@@ -305,6 +363,8 @@ export class GroundDetails {
     roadEdges(map, quality, add);
     if (map.def.id !== 'village') yardDetails(map, quality, add);
     landscapeDebris(map, quality, add);
+    shorelineLitter(map, quality, add);
+    desertOpenLitter(map, quality, add);
     const transform = new THREE.Object3D();
     transform.rotation.order = 'YXZ';
     for (const [kind, tiles] of shapes) {
