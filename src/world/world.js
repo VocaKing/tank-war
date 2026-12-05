@@ -238,17 +238,17 @@ function terrainMaterial(def, quality) {
             col *= 0.86 + 0.28 * nMed * open + (1.0 - open);
           } else {
             // desert: hard-edged sand pans + colour drift that read in overview AND close-up.
-            // Large pans (~90-180 m): bleached wind sand vs dark compacted gravel.
-            float panNoise = twVN(q / 95.0 + 7.4) * 0.55 + twVN(q / 48.0 + 19.2) * 0.30 + twVN(wp / 22.0 + 3.8) * 0.15;
-            panNoise = clamp((panNoise - 0.5) * 2.6 + 0.5, 0.0, 1.0);
-            float panHard = smoothstep(0.42, 0.58, panNoise);
-            // Mid-scale (~25-55 m) ochre / grey gravel drift between pans.
-            float midDrift = twVN(q / 52.0 + 33.1) * 0.6 + twVN(wp / 18.0 + 12.0) * 0.4;
-            midDrift = clamp((midDrift - 0.5) * 2.2 + 0.5, 0.0, 1.0);
-            vec3 bleach = vec3(1.42, 1.30, 1.08);
-            vec3 gravelPan = vec3(0.42, 0.36, 0.30);
-            vec3 ochre = vec3(1.38, 0.86, 0.46);
-            vec3 greyDust = vec3(0.78, 0.74, 0.68);
+            // Large pans (~70-160 m): bleached wind sand vs dark compacted gravel — hard enough for overview.
+            float panNoise = twVN(q / 78.0 + 7.4) * 0.52 + twVN(q / 36.0 + 19.2) * 0.33 + twVN(wp / 16.0 + 3.8) * 0.15;
+            panNoise = clamp((panNoise - 0.5) * 3.2 + 0.5, 0.0, 1.0);
+            float panHard = smoothstep(0.38, 0.55, panNoise);
+            // Mid-scale (~20-50 m) ochre / grey gravel drift between pans.
+            float midDrift = twVN(q / 44.0 + 33.1) * 0.6 + twVN(wp / 14.0 + 12.0) * 0.4;
+            midDrift = clamp((midDrift - 0.5) * 2.6 + 0.5, 0.0, 1.0);
+            vec3 bleach = vec3(1.55, 1.38, 1.12);
+            vec3 gravelPan = vec3(0.32, 0.27, 0.22);
+            vec3 ochre = vec3(1.48, 0.82, 0.40);
+            vec3 greyDust = vec3(0.70, 0.66, 0.60);
             // Base: bleach flats <-> dark pans (hard enough to see from the overview camera).
             col *= mix(vec3(1.0), mix(bleach, gravelPan, panHard), open);
             // Layer-B dry ground already in the splat reinforces pans without new textures.
@@ -313,7 +313,7 @@ function terrainMaterial(def, quality) {
           #endif
         }`);
   };
-  m.customProgramCacheKey = () => 'terrain18-' + def.id + '-' + quality;
+  m.customProgramCacheKey = () => 'terrain19-' + def.id + '-' + quality;
   return m;
 }
 
@@ -563,15 +563,15 @@ function waterMaterial(quality, def) {
         vec2 p = vWPw.xz; float dist = length(vWPw - cameraPosition);
         vec3 n1 = texture2D(normalMap, p / 7.5 - vWaterFlow * (uT * 0.028)).xyz * 2.0 - 1.0;
         vec3 n3 = texture2D(normalMap, p / 26.0 + vec2(uT * 0.008, -uT * 0.011)).xyz * 2.0 - 1.0;
-        vec2 slope = n1.xy * 0.72 + n3.xy * 0.58;
+        vec2 slope = n1.xy * 0.85 + n3.xy * 0.7;
         ${detail ? `
-          vec3 n2 = texture2D(normalMap, p / 2.6 - (vWaterFlow * 0.05 + vec2(-0.009, 0.006)) * uT).xyz * 2.0 - 1.0;
-          slope += n2.xy * 0.55 * (1.0 - smoothstep(18.0, 110.0, dist));
+          vec3 n2 = texture2D(normalMap, p / 2.4 - (vWaterFlow * 0.055 + vec2(-0.009, 0.006)) * uT).xyz * 2.0 - 1.0;
+          slope += n2.xy * 0.7 * (1.0 - smoothstep(16.0, 100.0, dist));
           // Slow cross-swell so rivers keep a readable ripple texture without mirror streaks.
-          vec3 n4 = texture2D(normalMap, p / 48.0 + vec2(-uT * 0.004, uT * 0.005)).xyz * 2.0 - 1.0;
-          slope += n4.xy * 0.35;` : ''}
-        float fade = 1.0 - smoothstep(35.0, 380.0, dist) * 0.65;
-        vec2 s = slope * 0.34 * fade;
+          vec3 n4 = texture2D(normalMap, p / 42.0 + vec2(-uT * 0.004, uT * 0.005)).xyz * 2.0 - 1.0;
+          slope += n4.xy * 0.45;` : ''}
+        float fade = 1.0 - smoothstep(30.0, 360.0, dist) * 0.55;
+        vec2 s = slope * 0.48 * fade;
         normal = normalize((viewMatrix * vec4(s.x, 1.0, s.y, 0.0)).xyz);
       }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -595,38 +595,38 @@ function waterMaterial(quality, def) {
             shallows *= 0.90 + caustic * 0.22;
             float drift = smoothstep(0.88, 0.995, ribbons) * smoothstep(0.78, 0.99, breaks);
             foam += drift * (1.0 - deep) * current * 0.10 * submerged;` : ''}
-          // Depth: clear olive shallows -> saturated teal mid -> dark teal deep. No milky cyan fill.
+          // Depth: muted olive bank -> saturated teal mid -> dark teal deep. Avoid milky cyan fill.
           float dd = max(vWaterDepth, 0.0);
-          float deepW = smoothstep(0.12, 1.85, dd);
-          float midW = smoothstep(0.05, 0.55, dd) * (1.0 - smoothstep(0.9, 2.2, dd));
-          vec3 shallowTint = vec3(2.15, 2.35, 1.55);
-          vec3 midTint = vec3(1.05, 1.55, 1.48);
-          vec3 deepTint = vec3(0.62, 0.95, 1.05);
-          diffuseColor.rgb *= mix(1.35, 1.05, ndv);
+          float deepW = smoothstep(0.08, 1.55, dd);
+          float midW = smoothstep(0.04, 0.45, dd) * (1.0 - smoothstep(0.7, 1.8, dd));
+          vec3 shallowTint = vec3(1.45, 1.70, 1.25);
+          vec3 midTint = vec3(0.85, 1.45, 1.40);
+          vec3 deepTint = vec3(0.42, 0.78, 0.92);
+          diffuseColor.rgb *= mix(1.2, 0.95, ndv);
           diffuseColor.rgb *= mix(shallowTint, deepTint, deepW);
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * midTint, midW * 0.55);
-          ${detail ? `diffuseColor.rgb *= 0.96 + caustic * 0.10 * (1.0 - deepW);` : ''}
-          // Wet shoreline: dark warm mud only — no pale foam fringe at the waterline.
-          float shore = smoothstep(-0.015, 0.04, dd) * (1.0 - smoothstep(0.08, 0.55, dd));
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.34, 0.28, 0.20), shore * 0.92);
-          // Tiny sparse foam flecks away from the edge (current only); never a continuous rim.
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.48, 0.54, 0.50), foam * 0.16 * (1.0 - shore));
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * midTint, midW * 0.7);
+          ${detail ? `diffuseColor.rgb *= 0.97 + caustic * 0.08 * (1.0 - deepW);` : ''}
+          // Wet shoreline: dark warm mud only — never a pale rim.
+          float shore = smoothstep(-0.01, 0.05, dd) * (1.0 - smoothstep(0.1, 0.65, dd));
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.28, 0.22, 0.16), shore * 0.95);
+          // Sparse mid-channel foam flecks only; shore contribution forced to zero.
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.48, 0.46), foam * 0.10 * (1.0 - shore) * (1.0 - smoothstep(0.0, 0.12, dd)));
           // Shallows clearer (bed shows), deep more opaque for a readable depth falloff.
-          diffuseColor.a = mix(0.62, 0.97, deepW) * submerged;
-          diffuseColor.a = mix(diffuseColor.a, max(diffuseColor.a, 0.90), shore);
+          diffuseColor.a = mix(0.58, 0.98, deepW) * submerged;
+          diffuseColor.a = mix(diffuseColor.a, max(diffuseColor.a, 0.92), shore);
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       {
         // Soft sky fill + restrained specular: keep teal body colour and ripple normals
         // without the blown white streaks of a mirror river.
         float ndvL = abs(dot(normalize(cameraPosition - vWPw), vec3(0.0, 1.0, 0.0)));
-        float fresW = pow(1.0 - ndvL, 2.8);
-        reflectedLight.indirectDiffuse += vec3(0.22, 0.28, 0.32) * fresW;
-        reflectedLight.indirectSpecular *= 0.55;
-        reflectedLight.directSpecular *= 0.28;
+        float fresW = pow(1.0 - ndvL, 3.0);
+        reflectedLight.indirectDiffuse += vec3(0.14, 0.20, 0.24) * fresW;
+        reflectedLight.indirectSpecular *= 0.4;
+        reflectedLight.directSpecular *= 0.18;
       }`);
   };
-  m.customProgramCacheKey = () => (detail ? 'detailed-inland-water11-' : 'low-inland-water11-') + (def.id || 'x');
+  m.customProgramCacheKey = () => (detail ? 'detailed-inland-water12-' : 'low-inland-water12-') + (def.id || 'x');
   return m;
 }
 function buildWater(mb, mat) {
