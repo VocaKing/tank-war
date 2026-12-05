@@ -606,14 +606,17 @@ function waterMaterial(quality, def) {
           diffuseColor.rgb *= mix(shallowTint, deepTint, deepW);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * midTint, midW * 0.7);
           ${detail ? `diffuseColor.rgb *= 0.97 + caustic * 0.08 * (1.0 - deepW);` : ''}
-          // Wet shoreline: dark warm mud only — never a pale rim.
+          // Wet shoreline: dark warm mud. Also crush the bright near-zero depth band that
+          // reads as a pale fringe where the water mesh overhangs the bank.
           float shore = smoothstep(-0.01, 0.05, dd) * (1.0 - smoothstep(0.1, 0.65, dd));
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.28, 0.22, 0.16), shore * 0.95);
-          // Sparse mid-channel foam flecks only; shore contribution forced to zero.
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.48, 0.46), foam * 0.10 * (1.0 - shore) * (1.0 - smoothstep(0.0, 0.12, dd)));
-          // Shallows clearer (bed shows), deep more opaque for a readable depth falloff.
-          diffuseColor.a = mix(0.58, 0.98, deepW) * submerged;
-          diffuseColor.a = mix(diffuseColor.a, max(diffuseColor.a, 0.92), shore);
+          float rim = 1.0 - smoothstep(0.0, 0.12, dd);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.24, 0.18, 0.13), max(shore, rim) * 0.97);
+          // Sparse mid-channel foam flecks only; never near the waterline.
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.38, 0.46, 0.44), foam * 0.08 * (1.0 - rim) * midW);
+          // Fade the overhanging mesh edge so no bright ribbon remains.
+          diffuseColor.a = mix(0.55, 0.98, deepW) * submerged;
+          diffuseColor.a *= mix(0.25, 1.0, smoothstep(-0.02, 0.1, dd));
+          diffuseColor.a = mix(diffuseColor.a, max(diffuseColor.a, 0.9), shore * (1.0 - rim));
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       {
@@ -626,7 +629,7 @@ function waterMaterial(quality, def) {
         reflectedLight.directSpecular *= 0.18;
       }`);
   };
-  m.customProgramCacheKey = () => (detail ? 'detailed-inland-water12-' : 'low-inland-water12-') + (def.id || 'x');
+  m.customProgramCacheKey = () => (detail ? 'detailed-inland-water13-' : 'low-inland-water13-') + (def.id || 'x');
   return m;
 }
 function buildWater(mb, mat) {
