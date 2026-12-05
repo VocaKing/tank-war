@@ -234,7 +234,7 @@ function landscapeDebris(map, quality, add) {
 
 
 function shorelineLitter(map, quality, add) {
-  if (quality === 'low') return;
+  if (quality !== 'high') return;
   const t = map.t, biome = map.def.id;
   const rng = new RNG(map.def.seed + 44117);
   const palette = (biome === 'desert'
@@ -242,7 +242,7 @@ function shorelineLitter(map, quality, add) {
     : biome === 'forest'
       ? [0x65665a, 0x747b6c, 0x544539, 0x8a8275, 0x3f4638]
       : [0x82735c, 0x989080, 0x706c60, 0xa69e83, 0x5c5346]).map(c => new THREE.Color(c));
-  const step = quality === 'high' ? 5.5 : 6.5;
+  const step = quality === 'high' ? 7.0 : 7.5;
   const play = map.play;
   for (let z = -play; z < play; z += step) {
     for (let x = -play; x < play; x += step) {
@@ -253,7 +253,7 @@ function shorelineLitter(map, quality, add) {
       if (t.occ[k] !== OCC.FREE && t.occ[k] !== OCC.TREE) continue;
       const y = t.height(px, pz);
       if (t.waterLevel(px, pz) > y - 0.04) continue;
-      if (rng.next() > (quality === 'high' ? 0.38 : 0.28) * Math.min(1, bank + 0.15)) continue;
+      if (rng.next() > (quality === 'high' ? 0.26 : 0.22) * Math.min(1, bank + 0.15)) continue;
       const size = rng.range(0.08, 0.28) * (0.7 + bank);
       add('rubble', px, y + size * 0.12, pz, rng.range(0, Math.PI * 2),
         size, size * 0.45, size * 0.8, rng.pick(palette), rng.range(-0.35, 0.35));
@@ -262,11 +262,11 @@ function shorelineLitter(map, quality, add) {
 }
 
 function desertOpenLitter(map, quality, add) {
-  if (map.def.id !== 'desert' || quality === 'low') return;
+  if (map.def.id !== 'desert' || quality !== 'high') return;
   const t = map.t;
   const rng = new RNG(map.def.seed + 90211);
   const shale = [0x9b7456, 0xc7a484, 0x89674d, 0xb29173, 0x6e5340, 0xd2b48c].map(c => new THREE.Color(c));
-  const step = quality === 'high' ? 15 : 18;
+  const step = quality === 'high' ? 22 : 18;
   for (let z = -map.play; z < map.play; z += step) {
     for (let x = -map.play; x < map.play; x += step) {
       // Prefer open flats away from the dense town core.
@@ -276,7 +276,7 @@ function desertOpenLitter(map, quality, add) {
       const y = t.height(px, pz);
       if (t.waterLevel(px, pz) > y - 0.1) continue;
       if (map.slope(px, pz) > 0.28) continue;
-      if (rng.next() > (quality === 'high' ? 0.28 : 0.18)) continue;
+      if (rng.next() > (quality === 'high' ? 0.16 : 0.18)) continue;
       const n = 1 + (quality === 'high' && rng.next() < 0.45 ? 1 : 0) + (quality === 'high' && rng.next() < 0.2 ? 1 : 0);
       for (let i = 0; i < n; i++) {
         const ox = px + rng.range(-1.8, 1.8), oz = pz + rng.range(-1.8, 1.8);

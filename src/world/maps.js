@@ -113,10 +113,10 @@ export const MAPS = [
       mb.scatter(8.5, (x, z) => { if (!mb.isFree(x, z, 3)) return 0; if (mb.bases.some((b) => Math.hypot(x - b.x, z - b.z) < 100)) return 0; if (Math.hypot(x - 30, z + 40) < 120) return 0; if (Math.hypot(x - best[0], z - best[1]) < 40) return 0; return forestD(x, z) * (mb.quality === 'low' ? 0.55 : 0.92); },
         (x, z) => { const h = mb.t.height(x, z); mb.tree(x, z, h > 45 || r.next() < 0.7 ? 'spruce' : r.next() < 0.5 ? 'birch' : 'broadleaf', r.range(0.75, 1.25)); });
       // bushes at forest edges / clearings
-      mb.scatter(mb.quality === 'high' ? 10 : 14, (x, z) => { if (!mb.isFree(x, z, 4)) return 0; const f = forestD(x, z); return f > 0.05 && f < 0.6 ? (mb.quality === 'high' ? 0.72 : 0.55) : (mb.quality === 'high' ? 0.08 : 0.04); }, (x, z) => mb.bush(x, z, r.range(3.5, 5.2), r.range(2.8, 3.6)));
-      mb.scatter(mb.quality === 'high' ? 18 : 26, (x, z) => (mb.slope(x, z) > 0.38 && mb.isFree(x, z) ? (mb.quality === 'high' ? 0.92 : 0.8) : (mb.quality === 'high' ? 0.1 : 0.06)), (x, z) => mb.rock(x, z, r.range(1, 3.5)));
+      mb.scatter(14, (x, z) => { if (!mb.isFree(x, z, 4)) return 0; const f = forestD(x, z); return f > 0.05 && f < 0.6 ? (mb.quality === 'high' ? 0.62 : 0.55) : 0.04; }, (x, z) => mb.bush(x, z, r.range(3.5, 5.2), r.range(2.8, 3.6)));
+      mb.scatter(26, (x, z) => (mb.slope(x, z) > 0.4 && mb.isFree(x, z) ? (mb.quality === 'high' ? 0.85 : 0.8) : 0.06), (x, z) => mb.rock(x, z, r.range(1, 3.5)));
       if (mb.quality === 'high') {
-        mb.scatter(28, (x, z) => { if (!mb.isFree(x, z, 3)) return 0; const f = forestD(x, z); return f > 0.25 ? 0.12 : 0.03; }, (x, z) => mb.prop('logs', x, z, r.range(0, 3)));
+        mb.scatter(32, (x, z) => { if (!mb.isFree(x, z, 3)) return 0; const f = forestD(x, z); return f > 0.3 ? 0.08 : 0.02; }, (x, z) => mb.prop('logs', x, z, r.range(0, 3)));
       }
       mb.lanes = [
         [[-430, -430], [-520, -150], [-470, 120], [-250, 220], [-100, 460], [430, 430]],
@@ -185,12 +185,12 @@ export const MAPS = [
       mb.scatter(16, (x, z) => { const o = mb.t.occAt(x, z); const nearWadi = Math.abs(z - (300 + x * 0.1)) < 90; return (o === OCC.FREE || o === OCC.WATER) && nearWadi && mb.isFree(x, z) ? 0.25 : 0; }, (x, z) => mb.tree(x, z, 'palm', r.range(0.7, 1.15)));
       mb.scatter(30, (x, z) => (Math.hypot(x, z) < 240 && mb.isFree(x, z, 3) ? 0.3 : 0), (x, z) => mb.tree(x, z, 'palm', r.range(0.6, 1.0)));
       // dry scrub bushes (concealment) – denser along wadi and near town edges
-      mb.scatter(mb.quality === 'high' ? 12 : 18, (x, z) => { if (!mb.isFree(x, z, 4)) return 0; const nearWadi = Math.abs(z - (320 + x * 0.1)) < 80; const d = Math.hypot(x, z); const base = nearWadi ? 0.5 : d > 250 && d < 380 ? 0.28 : 0.1; return mb.quality === 'high' ? base * 1.35 : base; }, (x, z) => mb.bush(x, z, r.range(3.4, 4.8), r.range(2.6, 3.3), 'dry'));
-      mb.scatter(mb.quality === 'high' ? 14 : 20, (x, z) => (mb.slope(x, z) > 0.4 && mb.isFree(x, z) ? (mb.quality === 'high' ? 0.95 : 0.9) : (mb.quality === 'high' ? 0.08 : 0.03)), (x, z) => mb.rock(x, z, r.range(1.2, 4)));
-      for (let i = 0; i < (mb.quality === 'high' ? 22 : 14); i++) { const x = r.range(-400, 400), z = r.range(-400, 400); if (mb.isFree(x, z, 3)) mb.prop('wreck', x, z, r.range(0, 6)); }
+      mb.scatter(18, (x, z) => { if (!mb.isFree(x, z, 4)) return 0; const nearWadi = Math.abs(z - (320 + x * 0.1)) < 80; const d = Math.hypot(x, z); return nearWadi ? (mb.quality === 'high' ? 0.58 : 0.5) : d > 250 && d < 380 ? 0.28 : 0.1; }, (x, z) => mb.bush(x, z, r.range(3.4, 4.8), r.range(2.6, 3.3), 'dry'));
+      mb.scatter(20, (x, z) => (mb.slope(x, z) > 0.45 && mb.isFree(x, z) ? 0.9 : (mb.quality === 'high' ? 0.05 : 0.03)), (x, z) => mb.rock(x, z, r.range(1.2, 4)));
+      for (let i = 0; i < (mb.quality === 'high' ? 18 : 14); i++) { const x = r.range(-400, 400), z = r.range(-400, 400); if (mb.isFree(x, z, 3)) mb.prop('wreck', x, z, r.range(0, 6)); }
       if (mb.quality === 'high') {
         // Decorative only (wreck has no collider) so we don't invent new roadblocks.
-        mb.scatter(22, (x, z) => { if (!mb.isFree(x, z, 3)) return 0; const d = Math.hypot(x, z); return d > 180 && d < 420 ? 0.14 : 0.04; }, (x, z) => mb.prop('wreck', x, z, r.range(0, 6)));
+        mb.scatter(28, (x, z) => { if (!mb.isFree(x, z, 3)) return 0; const d = Math.hypot(x, z); return d > 180 && d < 420 ? 0.1 : 0.03; }, (x, z) => mb.prop('wreck', x, z, r.range(0, 6)));
       }
       for (const [x, z] of [[-240, 0], [240, 0], [0, -240], [0, 240]]) for (let k = 0; k < 5; k++) { const px = x + r.range(-14, 14) + (x ? 0 : r.range(-12, 12)), pz = z + r.range(-14, 14); if (mb.isFree(px, pz)) mb.prop(k % 2 ? 'hedgehog' : 'sandbags', px, pz, r.range(0, 3)); }
       mb.lanes = [
