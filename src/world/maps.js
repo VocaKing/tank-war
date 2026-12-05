@@ -57,8 +57,12 @@ export const MAPS = [
       mb.scatter(22, (x, z) => { if (!mb.isFree(x, z, 4)) return 0; const n = mb.fbm(x + 900, z - 400, 260, 4); return n > 0.1 && n < 0.2 ? 0.6 : 0.05; }, (x, z) => mb.bush(x, z, r.range(3.5, 5.5), r.range(2.8, 3.8)));
       // telegraph poles along main road
       { const rd = mb.roads[0]; for (let i = 0; i < rd.pts.length; i += 22) { const [x, z] = rd.pts[i]; const j = Math.min(rd.pts.length - 1, i + 1); const dx = rd.pts[j][0] - x, dz = rd.pts[j][1] - z; const l = Math.hypot(dx, dz) || 1; const px = x + dz / l * 7, pz = z - dx / l * 7; if (mb.isFree(px, pz)) mb.prop('pole', px, pz, Math.atan2(dx, dz)); } }
-      mb.scatter(70, (x, z) => (mb.isFree(x, z, 3) ? 0.25 : 0), (x, z) => mb.prop('haybale', x, z, r.range(0, 3)));
-      mb.scatter(45, (x, z) => (mb.slope(x, z) > 0.35 && mb.isFree(x, z) ? 0.7 : 0.04), (x, z) => mb.rock(x, z, r.range(0.8, 2.4)));
+      mb.scatter(mb.quality === 'high' ? 48 : 70, (x, z) => (mb.isFree(x, z, 3) ? (mb.quality === 'high' ? 0.38 : 0.25) : 0), (x, z) => mb.prop('haybale', x, z, r.range(0, 3)));
+      mb.scatter(mb.quality === 'high' ? 32 : 45, (x, z) => (mb.slope(x, z) > 0.32 && mb.isFree(x, z) ? (mb.quality === 'high' ? 0.85 : 0.7) : (mb.quality === 'high' ? 0.08 : 0.04)), (x, z) => mb.rock(x, z, r.range(0.8, 2.4)));
+      if (mb.quality === 'high') {
+        mb.scatter(28, (x, z) => { if (!mb.isFree(x, z, 3)) return 0; const nearRiver = Math.abs(z) < 80 && x > -100 && x < 420; return nearRiver ? 0.35 : 0.08; }, (x, z) => mb.bush(x, z, r.range(2.8, 4.2), r.range(2.2, 3.2)));
+        mb.scatter(55, (x, z) => (mb.isFree(x, z, 2) && Math.hypot(x - 190, z) < 280 ? 0.18 : 0), (x, z) => mb.prop(r.next() < 0.55 ? 'haybale' : 'cart', x, z, r.range(0, 3)));
+      }
       mb.lanes = [
         [[-470, -20], [-330, -250], [-18, -400], [250, -330], [470, 40]],
         [[-470, -20], [-300, -90], [-120, -150], [30, -130], [190, 20], [470, 40]],
@@ -97,7 +101,7 @@ export const MAPS = [
       // sawmill hamlet
       mb.settle(30, -40, 120, { spacing: 20, density: 0.8, w: [7, 9], d: [8, 12], make: (r) => ({ style: 'cabin', floors: r.next() < 0.3 ? 2 : 1, roof: 'gable' }) });
       mb.building({ x: 70, z: -95, w: 14, d: 26, rot: 0.8, style: 'cabin', floors: 1, roof: 'gable', barn: true });
-      for (let i = 0; i < 6; i++) mb.prop('logs', 40 + r.range(-25, 25), -110 + r.range(-15, 15), r.range(0, 3));
+      for (let i = 0; i < (mb.quality === 'high' ? 14 : 6); i++) mb.prop('logs', 40 + r.range(-35, 35), -110 + r.range(-22, 22), r.range(0, 3));
       // watchtower ruin on the highest ground in the south-west quadrant
       let best = [-250, 250], bh = -1e9; for (let i = 0; i < 300; i++) { const x = r.range(-500, -50), z = r.range(80, 500); const h = mb.t.height(x, z); if (h > bh && mb.isFree(x, z, 20)) { bh = h; best = [x, z]; } }
       mb.building({ x: best[0], z: best[1], w: 9, d: 9, rot: 0.3, style: 'castle', kind: 'tower', floors: 5, roof: 'none', ruined: true });
@@ -109,8 +113,11 @@ export const MAPS = [
       mb.scatter(8.5, (x, z) => { if (!mb.isFree(x, z, 3)) return 0; if (mb.bases.some((b) => Math.hypot(x - b.x, z - b.z) < 100)) return 0; if (Math.hypot(x - 30, z + 40) < 120) return 0; if (Math.hypot(x - best[0], z - best[1]) < 40) return 0; return forestD(x, z) * (mb.quality === 'low' ? 0.55 : 0.92); },
         (x, z) => { const h = mb.t.height(x, z); mb.tree(x, z, h > 45 || r.next() < 0.7 ? 'spruce' : r.next() < 0.5 ? 'birch' : 'broadleaf', r.range(0.75, 1.25)); });
       // bushes at forest edges / clearings
-      mb.scatter(14, (x, z) => { if (!mb.isFree(x, z, 4)) return 0; const f = forestD(x, z); return f > 0.05 && f < 0.6 ? 0.55 : 0.04; }, (x, z) => mb.bush(x, z, r.range(3.5, 5.2), r.range(2.8, 3.6)));
-      mb.scatter(26, (x, z) => (mb.slope(x, z) > 0.4 && mb.isFree(x, z) ? 0.8 : 0.06), (x, z) => mb.rock(x, z, r.range(1, 3.5)));
+      mb.scatter(mb.quality === 'high' ? 10 : 14, (x, z) => { if (!mb.isFree(x, z, 4)) return 0; const f = forestD(x, z); return f > 0.05 && f < 0.6 ? (mb.quality === 'high' ? 0.72 : 0.55) : (mb.quality === 'high' ? 0.08 : 0.04); }, (x, z) => mb.bush(x, z, r.range(3.5, 5.2), r.range(2.8, 3.6)));
+      mb.scatter(mb.quality === 'high' ? 18 : 26, (x, z) => (mb.slope(x, z) > 0.38 && mb.isFree(x, z) ? (mb.quality === 'high' ? 0.92 : 0.8) : (mb.quality === 'high' ? 0.1 : 0.06)), (x, z) => mb.rock(x, z, r.range(1, 3.5)));
+      if (mb.quality === 'high') {
+        mb.scatter(22, (x, z) => { if (!mb.isFree(x, z, 3)) return 0; const f = forestD(x, z); return f > 0.25 ? 0.2 : 0.04; }, (x, z) => mb.prop('logs', x, z, r.range(0, 3)));
+      }
       mb.lanes = [
         [[-430, -430], [-520, -150], [-470, 120], [-250, 220], [-100, 460], [430, 430]],
         [[-430, -430], [-200, -230], [30, -40], [250, 170], [430, 430]],
@@ -153,7 +160,7 @@ export const MAPS = [
       // mosque on central square
       mb.building({ x: 55 + 27, z: -55 - 27, w: 22, d: 22, rot: 0, style: 'desert', kind: 'mosque', floors: 2, roof: 'flat' });
       mb.occupyRect(-27, 27, 20, 20, 0, OCC.RESERVED, 0); // market square
-      for (let i = 0; i < 6; i++) mb.prop('stall', -27 + r.range(-14, 14), 27 + r.range(-14, 14), r.int(0, 3) * Math.PI / 2);
+      for (let i = 0; i < (mb.quality === 'high' ? 11 : 6); i++) mb.prop('stall', -27 + r.range(-16, 16), 27 + r.range(-16, 16), r.int(0, 3) * Math.PI / 2);
       // fill blocks
       for (let bi = -4; bi < 4; bi++) for (let bj = -4; bj < 4; bj++) {
         const cx = (bi + 0.5) * G, cz = (bj + 0.5) * G; const inner = G - 9;
@@ -178,9 +185,12 @@ export const MAPS = [
       mb.scatter(16, (x, z) => { const o = mb.t.occAt(x, z); const nearWadi = Math.abs(z - (300 + x * 0.1)) < 90; return (o === OCC.FREE || o === OCC.WATER) && nearWadi && mb.isFree(x, z) ? 0.25 : 0; }, (x, z) => mb.tree(x, z, 'palm', r.range(0.7, 1.15)));
       mb.scatter(30, (x, z) => (Math.hypot(x, z) < 240 && mb.isFree(x, z, 3) ? 0.3 : 0), (x, z) => mb.tree(x, z, 'palm', r.range(0.6, 1.0)));
       // dry scrub bushes (concealment) – denser along wadi and near town edges
-      mb.scatter(18, (x, z) => { if (!mb.isFree(x, z, 4)) return 0; const nearWadi = Math.abs(z - (320 + x * 0.1)) < 80; const d = Math.hypot(x, z); return nearWadi ? 0.5 : d > 250 && d < 380 ? 0.28 : 0.1; }, (x, z) => mb.bush(x, z, r.range(3.4, 4.8), r.range(2.6, 3.3), 'dry'));
-      mb.scatter(20, (x, z) => (mb.slope(x, z) > 0.45 && mb.isFree(x, z) ? 0.9 : 0.03), (x, z) => mb.rock(x, z, r.range(1.2, 4)));
-      for (let i = 0; i < 14; i++) { const x = r.range(-400, 400), z = r.range(-400, 400); if (mb.isFree(x, z, 3)) mb.prop('wreck', x, z, r.range(0, 6)); }
+      mb.scatter(mb.quality === 'high' ? 12 : 18, (x, z) => { if (!mb.isFree(x, z, 4)) return 0; const nearWadi = Math.abs(z - (320 + x * 0.1)) < 80; const d = Math.hypot(x, z); const base = nearWadi ? 0.5 : d > 250 && d < 380 ? 0.28 : 0.1; return mb.quality === 'high' ? base * 1.35 : base; }, (x, z) => mb.bush(x, z, r.range(3.4, 4.8), r.range(2.6, 3.3), 'dry'));
+      mb.scatter(mb.quality === 'high' ? 14 : 20, (x, z) => (mb.slope(x, z) > 0.4 && mb.isFree(x, z) ? (mb.quality === 'high' ? 0.95 : 0.9) : (mb.quality === 'high' ? 0.08 : 0.03)), (x, z) => mb.rock(x, z, r.range(1.2, 4)));
+      for (let i = 0; i < (mb.quality === 'high' ? 22 : 14); i++) { const x = r.range(-400, 400), z = r.range(-400, 400); if (mb.isFree(x, z, 3)) mb.prop('wreck', x, z, r.range(0, 6)); }
+      if (mb.quality === 'high') {
+        mb.scatter(16, (x, z) => { if (!mb.isFree(x, z, 3)) return 0; const d = Math.hypot(x, z); return d > 180 && d < 420 ? 0.22 : 0.05; }, (x, z) => mb.prop(r.next() < 0.4 ? 'sandbags' : 'hedgehog', x, z, r.range(0, 3)));
+      }
       for (const [x, z] of [[-240, 0], [240, 0], [0, -240], [0, 240]]) for (let k = 0; k < 5; k++) { const px = x + r.range(-14, 14) + (x ? 0 : r.range(-12, 12)), pz = z + r.range(-14, 14); if (mb.isFree(px, pz)) mb.prop(k % 2 ? 'hedgehog' : 'sandbags', px, pz, r.range(0, 3)); }
       mb.lanes = [
         [[-460, 430], [-460, 150], [-380, -150], [-200, -420], [200, -460], [460, -400]],

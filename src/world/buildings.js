@@ -387,7 +387,7 @@ export function buildStructures(mb, scene, terrain) {
       }
       else for (let k = 0; k < 2; k++) { const br2 = boxUV(0.06, 0.12, dw * 1.05, 1); place(br2, b, b.door * (b.w / 2 + 0.1), 0.4 + dh * (0.3 + k * 0.4), 0, 0, 0, k ? 0.6 : -0.6); B.add('dark', br2); } }
     // garden fences / picket fences around village houses
-    if ((b.style === 'stone' || b.style === 'brick') && !b.barn && r.next() < 0.55) {
+    if ((b.style === 'stone' || b.style === 'brick') && !b.barn && r.next() < (mb.quality === 'high' ? 0.78 : 0.55)) {
       const fd = b.d / 2 + r.range(3, 6), fw2 = b.w / 2 + r.range(3, 6); const picket = r.next() < 0.5;
       for (const [x0, z0, x1, z1] of [[-fw2, fd, fw2, fd], [fw2, -fd, fw2, fd], [-fw2, -fd, -fw2, fd]]) {
         const len = Math.hypot(x1 - x0, z1 - z0); const n = Math.floor(len / (picket ? 0.25 : 2.2)); const ang = Math.atan2(x1 - x0, z1 - z0);
@@ -395,11 +395,30 @@ export function buildStructures(mb, scene, terrain) {
         for (const ry2 of picket ? [0.3, 0.75] : [0.45, 0.95]) { const rl = boxUV(0.05, 0.08, len, 1); place(rl, b, (x0 + x1) / 2, ry2, (z0 + z1) / 2, ang); B.add(picket ? 'paintwhite' : 'wood', rl); }
       }
     }
-    // clutter: barrels and crates against a wall
-    if (r.next() < 0.35) { const sg = r.next() < 0.5 ? -1 : 1; const z0 = r.range(-b.d / 2 + 1, b.d / 2 - 1);
-      for (let k = 0; k < 2 + Math.floor(r.next() * 3); k++) { const x = sg * (b.w / 2 + 0.6 + (k > 2 ? 0.7 : 0)), z = z0 + (k % 3) * 0.75;
-        if (r.next() < 0.5) { const br = new THREE.CylinderGeometry(0.3, 0.3, 0.9, 12); place(br, b, x, 0.45, z); B.add('rust', br); for (const hy of [0.15, 0.75]) { const ring = new THREE.TorusGeometry(0.305, 0.02, 4, 12); ring.rotateX(Math.PI / 2); place(ring, b, x, hy, z); B.add('metal', ring); } }
-        else { const cs = r.range(0.55, 0.8); const cr = boxUV(cs, cs, cs, 0.8); place(cr, b, x, cs / 2, z, r.range(-0.3, 0.3)); B.add('wood', cr); } } }
+    // clutter: barrels and crates against a wall (High gets a second pile more often)
+    {
+      const clutterChance = mb.quality === 'high' ? 0.62 : mb.quality === 'medium' ? 0.35 : 0.22;
+      if (r.next() < clutterChance) {
+        const piles = mb.quality === 'high' && r.next() < 0.45 ? 2 : 1;
+        for (let pile = 0; pile < piles; pile++) {
+          const sg = r.next() < 0.5 ? -1 : 1; const z0 = r.range(-b.d / 2 + 1, b.d / 2 - 1);
+          const count = 2 + Math.floor(r.next() * (mb.quality === 'high' ? 4 : 3));
+          for (let k = 0; k < count; k++) {
+            const x = sg * (b.w / 2 + 0.6 + (k > 2 ? 0.7 : 0) + pile * 0.15), z = z0 + (k % 3) * 0.75 + pile * 1.1;
+            if (r.next() < 0.5) {
+              const br = new THREE.CylinderGeometry(0.3, 0.3, 0.9, 12); place(br, b, x, 0.45, z); B.add('rust', br);
+              for (const hy of [0.15, 0.75]) {
+                const ring = new THREE.TorusGeometry(0.305, 0.02, 4, 12); ring.rotateX(Math.PI / 2);
+                place(ring, b, x, hy, z); B.add('metal', ring);
+              }
+            } else {
+              const cs = r.range(0.55, 0.8); const cr = boxUV(cs, cs, cs, 0.8);
+              place(cr, b, x, cs / 2, z, r.range(-0.3, 0.3)); B.add('wood', cr);
+            }
+          }
+        }
+      }
+    }
     colliders.push(new OBB(b.x, b.z, b.w / 2, b.d / 2, b.rot, b.y - 2, b.y + top));
   }
   // walls

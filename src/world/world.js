@@ -270,10 +270,10 @@ function terrainMaterial(def, quality) {
             tRough = mix(tRough, mix(0.97, 0.78, panHard), open * 0.55);
           }
         }
-        float bankWet = vTerrainLight.y * mix(0.45, 1.0, smoothstep(0.15, 0.65, br * 0.8 + br2 * 0.3));
-        vec3 wetTint = terrainDetail == 1 ? vec3(0.88, 0.75, 0.64) : vec3(0.59, 0.65, 0.52);
-        col *= mix(vec3(1.0), wetTint, bankWet);
-        tRough = mix(tRough, terrainDetail == 1 ? 0.89 : 0.55, bankWet * 0.85);
+        float bankWet = vTerrainLight.y * mix(0.55, 1.0, smoothstep(0.12, 0.7, br * 0.8 + br2 * 0.3));
+        vec3 wetTint = terrainDetail == 1 ? vec3(0.78, 0.64, 0.52) : terrainDetail == 2 ? vec3(0.52, 0.58, 0.46) : vec3(0.52, 0.58, 0.44);
+        col *= mix(vec3(1.0), wetTint, bankWet * 1.15);
+        tRough = mix(tRough, terrainDetail == 1 ? 0.92 : 0.5, bankWet * 0.9);
         diffuseColor.rgb *= col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(tRough, 0.95, far * 0.5);')
       .replace('#include <aomap_fragment>', 'tAO *= vTerrainLight.z; reflectedLight.indirectDiffuse *= tAO; reflectedLight.indirectSpecular *= tAO * tAO; reflectedLight.directDiffuse *= mix(1.0, tAO, 0.5) * vTerrainLight.x; reflectedLight.directSpecular *= vTerrainLight.x;')
@@ -313,7 +313,7 @@ function terrainMaterial(def, quality) {
           #endif
         }`);
   };
-  m.customProgramCacheKey = () => 'terrain17-' + def.id + '-' + quality;
+  m.customProgramCacheKey = () => 'terrain18-' + def.id + '-' + quality;
   return m;
 }
 
