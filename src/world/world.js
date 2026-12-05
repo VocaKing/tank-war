@@ -183,11 +183,21 @@ function terrainMaterial(def, quality) {
           furrowRelief *= cos(rows);
         }
         if (terrainDetail == 1) {
-          float windRows = dot(vWP.xz, vec2(0.8, 0.6)) * mix(11.0, 14.0, br2) + br * 6.8;
-          float ripples = naturalDetail * w.x * smoothstep(0.14, 0.48, br2);
-          col *= 1.0 + ripples * (0.095 * sin(windRows) + 0.027 * sin(2.0 * windRows));
-          ripple = cos(windRows) * ripples;
-          col = mix(col, col * vec3(1.20, 1.08, 0.87), looseEdge * 0.52);
+          // Wind-blown sand: skewed crest profile (gentle windward / steep lee), warped rows,
+          // and a stronger amplitude so ripples read up close without noisy tiling.
+          vec2 windDir = normalize(vec2(0.82, 0.57));
+          vec2 windAcross = vec2(-windDir.y, windDir.x);
+          float warp = (br - 0.5) * 4.6 + (br2 - 0.5) * 2.8 + sin(dot(vWP.xz, windAcross) * 0.55) * 1.1;
+          float rowPhase = dot(vWP.xz, windDir) * mix(9.5, 13.5, br2) + warp;
+          float th = rowPhase; float sk = th + 0.72 * sin(th);
+          float crest = sin(sk);
+          float lee = cos(sk) * (1.0 + 0.7 * cos(th));
+          float sandMask = naturalDetail * w.x * (1.0 - w.y * 0.55) * smoothstep(0.08, 0.42, br2);
+          float nearFade = 1.0 - smoothstep(22.0, 95.0, camD);
+          float ripples = sandMask * nearFade;
+          col *= 1.0 + ripples * (0.22 * crest + 0.06 * sin(2.0 * sk));
+          ripple = lee * ripples;
+          col = mix(col, col * vec3(1.28, 1.12, 0.86), looseEdge * 0.62);
         }
         if (terrainDetail == 2) {
           float humus = smoothstep(0.28, 0.61, br * 0.7 + br2 * 0.53) * w.x;
@@ -227,16 +237,37 @@ function terrainMaterial(def, quality) {
             col *= mix(vec3(1.0), mix(litter, mossy, macroPatch), open);
             col *= 0.86 + 0.28 * nMed * open + (1.0 - open);
           } else {
-            // desert: pale wind-blown sand <-> darker compacted gravel/ochre pans
-            vec3 pale = vec3(1.30, 1.22, 1.04), pan = vec3(0.56, 0.50, 0.43);
-            col *= mix(vec3(1.0), mix(pale, pan, macroPatch), open);
-            float ochre = smoothstep(0.50, 0.70, nEarth) * open;
-            col *= mix(vec3(1.0), vec3(1.22, 0.84, 0.50), ochre * 0.9);
-            // broad dune-field brightness drift (~300 m) separates sun-bleached flats from darker gravel
-            float duneDrift = twVN(q / 140.0 + 23.0) * 0.65 + twVN(wp / 60.0 + 31.0) * 0.35;
-            duneDrift = clamp((duneDrift - 0.5) * 1.8 + 0.5, 0.0, 1.0);
-            col *= mix(1.0, 0.76 + 0.48 * duneDrift, open);
-            col *= 0.92 + 0.16 * nMed;
+            // desert: hard-edged sand pans + colour drift that read in overview AND close-up.
+            // Large pans (~90-180 m): bleached wind sand vs dark compacted gravel.
+            float panNoise = twVN(q / 95.0 + 7.4) * 0.55 + twVN(q / 48.0 + 19.2) * 0.30 + twVN(wp / 22.0 + 3.8) * 0.15;
+            panNoise = clamp((panNoise - 0.5) * 2.6 + 0.5, 0.0, 1.0);
+            float panHard = smoothstep(0.42, 0.58, panNoise);
+            // Mid-scale (~25-55 m) ochre / grey gravel drift between pans.
+            float midDrift = twVN(q / 52.0 + 33.1) * 0.6 + twVN(wp / 18.0 + 12.0) * 0.4;
+            midDrift = clamp((midDrift - 0.5) * 2.2 + 0.5, 0.0, 1.0);
+            vec3 bleach = vec3(1.42, 1.30, 1.08);
+            vec3 gravelPan = vec3(0.42, 0.36, 0.30);
+            vec3 ochre = vec3(1.38, 0.86, 0.46);
+            vec3 greyDust = vec3(0.78, 0.74, 0.68);
+            // Base: bleach flats <-> dark pans (hard enough to see from the overview camera).
+            col *= mix(vec3(1.0), mix(bleach, gravelPan, panHard), open);
+            // Layer-B dry ground already in the splat reinforces pans without new textures.
+            col = mix(col, col * vec3(0.72, 0.58, 0.42), w.y * open * 0.85);
+            // Ochre streaks and cooler grey dust between pans.
+            float ochreW = smoothstep(0.55, 0.78, midDrift) * (1.0 - panHard * 0.65) * open;
+            float greyW = smoothstep(0.22, 0.40, midDrift) * (1.0 - smoothstep(0.55, 0.75, midDrift)) * open;
+            col = mix(col, col * ochre, ochreW * 0.78);
+            col = mix(col, col * greyDust, greyW * 0.55);
+            // Broad brightness bands (~250 m) so dune fields don't look one flat value.
+            float duneDrift = twVN(q / 160.0 + 23.0) * 0.62 + twVN(wp / 70.0 + 31.0) * 0.38;
+            duneDrift = clamp((duneDrift - 0.5) * 2.1 + 0.5, 0.0, 1.0);
+            col *= mix(1.0, mix(0.78, 1.18, duneDrift), open);
+            // Cracked pan micro-variation (cheap, no extra samples beyond value noise).
+            float cracks = abs(twVN(wp / 3.4 + 8.1) - 0.5) * 2.0;
+            col *= 1.0 - panHard * open * smoothstep(0.55, 0.85, cracks) * 0.18;
+            // Fine grain modulation so close-ups aren't a flat fill.
+            col *= mix(1.0, 0.88 + 0.24 * nMed, open);
+            tRough = mix(tRough, mix(0.97, 0.78, panHard), open * 0.55);
           }
         }
         float bankWet = vTerrainLight.y * mix(0.45, 1.0, smoothstep(0.15, 0.65, br * 0.8 + br2 * 0.3));
@@ -260,7 +291,7 @@ function terrainMaterial(def, quality) {
             if (w.w > 0.0) sampleN += surfaceTex(nD, wp, dx, dy, sD) * w.w;
             vec3 nm = mix(vec3(0.0, 0.0, 1.0), sampleN * 2.0 - 1.0, resolvedSurface);
             nm.xy *= (1.0 - far * 0.7) * 0.9;
-            nm.xy += vec2(0.8, 0.6) * ripple * 0.24 + furrowDir * furrowRelief * 0.23;
+            nm.xy += vec2(0.8, 0.6) * ripple * 0.38 + furrowDir * furrowRelief * 0.23;
             vec3 worldX = (viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz;
             vec3 worldZ = (viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz;
             vec3 tangent = worldX - normal * dot(normal, worldX);
@@ -282,7 +313,7 @@ function terrainMaterial(def, quality) {
           #endif
         }`);
   };
-  m.customProgramCacheKey = () => 'terrain16-' + def.id + '-' + quality;
+  m.customProgramCacheKey = () => 'terrain17-' + def.id + '-' + quality;
   return m;
 }
 

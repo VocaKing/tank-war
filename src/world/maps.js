@@ -127,7 +127,7 @@ export const MAPS = [
     seed: 1991, playHalf: 600, terrainHalf: 700,
     sun: { elevation: 34, azimuth: 250 }, turbidity: 8, rayleigh: 1.1, fog: { color: 0xd8c6a6, density: 0.00095 }, exposure: 0.56,
     hdri: { file: 'kloofendal_43d_clear_puresky', sunDir: [0.591, 0.682, 0.431], sunE: [6.45, 6.08, 5.56], horizon: [0.74, 0.72, 0.70], exposure: 0.76, fogDensity: 0.00075, heightFog: [0.02, 0.58, 1.12] },
-    layers: { A: 'coast_sand_01', B: 'dry_ground_01', C: 'aerial_rocks_02', D: 'gravel_road', tintA: [1.08, 0.98, 0.84], tintB: [1.05, 0.95, 0.82] },
+    layers: { A: 'coast_sand_01', B: 'dry_ground_01', C: 'aerial_rocks_02', D: 'gravel_road', tintA: [1.14, 1.02, 0.86], tintB: [0.78, 0.62, 0.48] },
     waterShallow: [0.14, 0.16, 0.12], waterDeep: [0.12, 0.20, 0.20], albedo: [0.28, 0.22, 0.14],
     farColor: [0.62, 0.5, 0.36],
     generate(mb) {
@@ -187,7 +187,7 @@ export const MAPS = [
         [[-460, 430], [-235, 110], [0, 0], [235, -110], [460, -400]],
         [[-460, 430], [-100, 470], [150, 470], [420, 120], [460, -400]],
       ];
-      mb.finalize((x, z, s) => { const n = mb.fbm(x + 50, z, 120, 3); return smoothstep(-0.05, 0.25, n) * 0.8 + town(x, z) * 0.5; },
+      mb.finalize((x, z, s) => { const n = mb.fbm(x + 50, z, 120, 3); const pan = mb.fbm(x - 80, z + 40, 70, 3); return smoothstep(-0.08, 0.22, n) * 0.55 + smoothstep(0.05, 0.28, pan) * 0.7 * (1 - town(x, z) * 0.65) + town(x, z) * 0.35; },
         (x, z) => { const n = mb.noise2(x / 90, z / 90) * 0.07; return [1 + n, 1 + n * 0.8, 1 + n * 0.6]; });
     },
   },
