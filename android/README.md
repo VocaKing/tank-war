@@ -36,3 +36,14 @@ Gradle distribution can be installed separately; no binary wrapper is included.
   rotation, screen lock/background/return, 15-minute performance and memory soak.
 - No live web deployment or original gameplay change beyond Android-only lifecycle
   and export hooks. This branch is not merged.
+
+## Forged in Steel — native cold-start sequence
+A native Canvas animation assembles a faceted steel insignia, reveals the
+Steel Front wordmark with a restrained weld-spark/light sweep, then crossfades
+into the first rendered garage frame. No video, network, sound or extra GPU
+engine is required. Tap or Back skips once the garage reports ready; a slow
+startup displays a real waiting message and exposes the WebView after 20 seconds
+rather than concealing errors. Android animation scale zero disables the
+cinematic timing. This plays on cold start (and renderer recovery), not every
+return from the editor or background. Visual and lifecycle QA on a device is
+still required.

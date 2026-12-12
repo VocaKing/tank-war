@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
     <application android:label="Steel Front" android:icon="@drawable/ic_launcher"
-        android:theme="@android:style/Theme.Material.NoActionBar" android:hardwareAccelerated="true"
+        android:theme="@style/SteelFrontTheme" android:hardwareAccelerated="true"
         android:allowBackup="false" android:usesCleartextTraffic="false"
         android:enableOnBackInvokedCallback="false">
         <activity android:name=".MainActivity" android:exported="true"

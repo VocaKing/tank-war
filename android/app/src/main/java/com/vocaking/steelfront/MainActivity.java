@@ -24,6 +24,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import android.widget.FrameLayout;
 import androidx.webkit.WebViewAssetLoader;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -40,6 +41,8 @@ public final class MainActivity extends Activity {
     private static final int OPEN_JSON = 501, SAVE_JSON = 502;
     private static final int MAX_JSON = 2 * 1024 * 1024;
     private WebView web;
+    private ForgeIntroView intro;
+    private FrameLayout root;
     private ValueCallback<Uri[]> chooser;
     private byte[] pendingExport;
 
@@ -60,7 +63,26 @@ public final class MainActivity extends Activity {
     private void setupWeb() {
         web = new WebView(this);
         web.setBackgroundColor(Color.BLACK);
-        setContentView(web);
+        root = new FrameLayout(this);
+        root.setBackgroundColor(0xff090d10);
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        intro = new ForgeIntroView(this);
+        root.addView(intro, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
+        final ForgeIntroView currentIntro = intro;
+        currentIntro.setCompletion(() -> {
+            if (intro != currentIntro) return;
+            root.removeView(currentIntro);
+            intro = null;
+        });
+        currentIntro.postDelayed(() -> {
+            if (intro != currentIntro || currentIntro.isReady() || isFinishing()) return;
+            currentIntro.showSlow();
+        }, 8000);
+        currentIntro.postDelayed(() -> {
+            if (intro != currentIntro || currentIntro.isReady() || isFinishing()) return;
+            currentIntro.reveal();
+        }, 20000);
         if (Build.VERSION.SDK_INT >= 28) {
             web.setOnApplyWindowInsetsListener((v, insets) -> {
                 android.view.DisplayCutout cutout = insets.getDisplayCutout();
@@ -106,7 +128,7 @@ public final class MainActivity extends Activity {
                 Log.i(TAG, "Local page loaded: " + url);
             }
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
-                if (web == v) web = null;
+                if (web == v) { web = null; if (intro != null) { root.removeView(intro); intro = null; } }
                 android.view.ViewGroup parent = (android.view.ViewGroup) v.getParent();
                 if (parent != null) parent.removeView(v);
                 v.destroy();
@@ -135,7 +157,7 @@ public final class MainActivity extends Activity {
                 return true;
             }
         });
-        web.addJavascriptInterface(new LocalBridge(), "SteelFrontAndroid");
+        web.addJavascriptInterface(new LocalBridge(web), "SteelFrontAndroid");
         web.loadUrl(START);
     }
 
@@ -181,6 +203,14 @@ public final class MainActivity extends Activity {
     }
 
     private final class LocalBridge {
+        private final WebView owner;
+        LocalBridge(WebView owner) { this.owner = owner; }
+        @JavascriptInterface public void garageReady() {
+            runOnUiThread(() -> { if (web == owner && intro != null) intro.markReady(); });
+        }
+        @JavascriptInterface public void startupFailed() {
+            runOnUiThread(() -> { if (web == owner && intro != null) intro.reveal(); });
+        }
         @JavascriptInterface public void saveBalance(String json) {
             if (json == null || json.length() > MAX_JSON) return;
             byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
@@ -228,6 +258,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (web == null) { finish(); return; }
+        if (intro != null) { if (intro.isReady()) intro.reveal(); else new AlertDialog.Builder(this).setMessage("Exit Steel Front?").setPositiveButton("Exit",(d,w)->finish()).setNegativeButton("Cancel",null).show(); return; }
         web.evaluateJavascript("(function(){var g=window.__game;if(g&&!g.ended){g.setPaused(!g.paused);return 'handled';}var b=document.querySelector('.mobile-inspect-back:not([hidden])');if(b){b.click();return 'handled';}if(document.getElementById('save-return'))return 'editor';return 'exit';})()", value -> {
             if ("\"handled\"".equals(value)) return;
             if ("\"editor\"".equals(value)) {
@@ -256,6 +287,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         if (chooser != null) { chooser.onReceiveValue(null); chooser = null; }
+        if (intro != null) { intro.setCompletion(null); intro = null; }
         if (web != null) { web.removeJavascriptInterface("SteelFrontAndroid"); web.destroy(); web = null; }
         super.onDestroy();
     }

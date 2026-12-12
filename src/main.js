@@ -131,4 +131,8 @@ function loop() {
 }
 loop();
 window.__ready = true;
+// Signal only after the garage has rendered; the native intro does not guess progress.
+if (window.SteelFrontAndroid) {
+  requestAnimationFrame(() => requestAnimationFrame(() => window.SteelFrontAndroid?.garageReady()));
+}
 if (params.get('autostart')) start({ tankId: tankId || 'sherman', mapId: params.get('map') || 'village', quality: params.get('q') || (mobile?'low':(localStorage.getItem('tw_q') || gpuTier.tier)), loadout: params.get('loadout') ? params.get('loadout').split(',').map(Number) : undefined, items: params.get('items') ? params.get('items').split(',') : undefined, aimAssist: params.get('aa') !== '0' && localStorage.getItem('tw_aa') !== '0' }, false);
