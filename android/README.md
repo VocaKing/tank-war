@@ -89,3 +89,16 @@ https://github.com/VocaKing/tank-war/releases/download/android-v<versionCode>/St
 The signed channel and real-device installation flow require testing after
 the key is configured. This is full APK replacement, not differential asset
 patching or Google Play's in-app update API.
+
+## Preview.6 — independent mobile graphics controls
+Garage > Graphics settings. Performance / Balanced / High / Ultra presets,
+independent scene quality, 40–100% native display render scale, 1K/2K terrain
+textures where available, 1024–3072 near shadow map, post-processing and render
+FPS cap. Mobile no longer uses the fixed 0.85 CSS pixel ratio. Resolution is
+bounded by four million pixels and GPU buffer limits. Settings persist locally.
+New installs default to medium scene detail; saved scene choices remain.
+High scene detail uses the existing richer vegetation/terrain world generation
+(including scenery layout differences) and post may be disabled independently.
+Resolution and render cap apply to the garage; world settings apply to the next
+battle. FPS cap throttles rendering, not simulation. No claim of a measured FPS
+or device performance; test on real hardware. No assets removed.

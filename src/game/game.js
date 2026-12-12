@@ -52,7 +52,7 @@ export class Game {
     this.renderer = renderer; this.audio = audio; this.opts = opts;
     const match = opts.match || Game.prepareMatch(opts.mapId, opts.tankId, opts.seed ?? ((Math.random() * 1e9) | 0));
     this.rng = match.rng; this.spawnLayout = match.spawnLayout; this.lineup = match.lineup;
-    this.quality = opts.quality || 'high'; this.world = new World(renderer, opts.mapId, opts.quality); this.scene = this.world.scene;
+    this.quality = opts.quality || 'high'; this.world = new World(renderer, opts.mapId, this.quality, opts.graphics); this.scene = this.world.scene;
     this.world.assignSpawnSides(this.spawnLayout.swapped);
     this.physics = new BattlefieldPhysics(opts.physicsEngine, this.world);
     this.camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 6000);
@@ -74,7 +74,7 @@ export class Game {
     this.hud = new HUD(uiRoot, this);
     this.bindInput();
     if (isMobile()) this.touch = new TouchControls(this);
-    if (this.quality === 'high' && !opts.noPost && renderer.extensions.has('EXT_color_buffer_float')) {
+    if ((opts.graphics?.post === 'on' || (opts.graphics?.post !== 'off' && this.quality === 'high')) && !opts.noPost && renderer.extensions.has('EXT_color_buffer_float')) {
       try { this.post = new Post(renderer, this.scene, this.camera); }
       catch (e) { console.warn('post-processing disabled', e); this.post = null; }
     }

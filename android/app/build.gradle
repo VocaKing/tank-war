@@ -8,8 +8,8 @@ android {
         applicationId 'com.vocaking.steelfront'
         minSdk 26
         targetSdk 35
-        versionCode 5
-        versionName '1.0.0-android-preview.5'
+        versionCode 6
+        versionName '1.0.0-android-preview.6'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

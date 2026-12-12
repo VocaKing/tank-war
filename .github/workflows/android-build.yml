@@ -22,6 +22,7 @@ jobs:
         run: |
           npm ci
           node tools_touch_layout.mjs
+          node tools_mobile_graphics.mjs
           npm run build
           node android/verify-web-assets.mjs
       - uses: actions/setup-java@v4

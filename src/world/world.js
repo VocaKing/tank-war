@@ -691,14 +691,14 @@ function buildWater(mb, mat) {
 }
 
 export class World {
-  constructor(renderer, mapId, quality = 'high') {
+  constructor(renderer, mapId, quality = 'high', graphics = {}) {
     const def = MAP_BY_ID[mapId]; this.def = def; this.quality = quality;
     const t0 = performance.now();
     const mb = new MapBuilder(def, quality); def.generate(mb); this.mb = mb; this.terrain = mb.t;
     this.genTime = performance.now() - t0;
     const scene = new THREE.Scene(); this.scene = scene;
     // sky + lighting (v5: Poly Haven HDRI sky + image-based lighting, physically matched sun)
-    setTexQuality(quality);
+    setTexQuality(graphics.textureQuality ?? quality);
     const H = def.hdri;
     const sky = new Sky(); sky.scale.setScalar(20000); scene.add(sky); this.sky = sky;
     const su = sky.material.uniforms; su.turbidity.value = def.turbidity; su.rayleigh.value = def.rayleigh; su.mieCoefficient.value = 0.006; su.mieDirectionalG.value = 0.82;
@@ -720,7 +720,7 @@ export class World {
     const sunCol = new THREE.Color().setHSL(0.1, 0.5, def.sun.elevation < 25 ? 0.78 : 0.92);
     const sun = new THREE.DirectionalLight(sunCol, def.sun.elevation < 25 ? 2.8 : 3.3); sun.castShadow = true;
     if (H) { const e = H.sunE; const m = Math.max(...e); sun.color.setRGB(e[0] / m, e[1] / m, e[2] / m); sun.intensity = m; }
-    const sm = Math.min(renderer.capabilities.maxTextureSize, quality === 'high' ? 3072 : quality === 'medium' ? 1536 : 1024);
+    const sm = Math.min(renderer.capabilities.maxTextureSize, graphics.shadowSize ?? (quality === 'high' ? 3072 : quality === 'medium' ? 1536 : 1024));
     sun.shadow.mapSize.set(sm, sm);
     sun.shadow.autoUpdate = false;
     sun.shadow.needsUpdate = true;

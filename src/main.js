@@ -11,6 +11,8 @@ import { Audio } from './game/audio.js';
 import { setMaxAniso } from './world/textures.js';
 import { isMobile } from './ui/touchControls.js';
 import { renderPixelRatio } from './render/pixelRatio.js';
+import { readGraphics, saveGraphics, mobilePixelRatio, graphicsWorldOptions } from './render/mobileGraphics.js';
+import { openGraphicsPanel } from './ui/graphicsSettings.js';
 import { detectGpuTier } from './render/gpuTier.js';
 import './ui/mobile.css';
 import { openTouchLayoutEditor } from './ui/touchLayoutEditor.js';
@@ -18,6 +20,7 @@ import { openTouchLayoutEditor } from './ui/touchLayoutEditor.js';
 const canvas = document.getElementById('gl'); const ui = document.getElementById('ui');
 const params = new URLSearchParams(location.search);
 const mobile = isMobile(); if (mobile) { document.body.classList.add('mobile-mode'); document.documentElement.classList.add('mobile-device'); }
+let mobileGraphics = mobile ? readGraphics() : null;
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance' }); }
 catch(e) {
@@ -26,7 +29,7 @@ catch(e) {
   throw e;
 }
 function resizeRenderer(quality) {
-  const ratio = renderPixelRatio(quality, innerWidth, innerHeight, devicePixelRatio, mobile);
+  const ratio = mobile ? mobilePixelRatio(innerWidth,innerHeight,devicePixelRatio,mobileGraphics,Math.min(renderer.capabilities.maxTextureSize,renderer.getContext().getParameter(renderer.getContext().MAX_RENDERBUFFER_SIZE))) : renderPixelRatio(quality, innerWidth, innerHeight, devicePixelRatio, false);
   if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
   renderer.setSize(innerWidth, innerHeight);
 }
@@ -68,9 +71,11 @@ addEventListener('pageshow', syncGarageBalance);
 const requestedTank = params.get('tank');
 const tankId = Object.prototype.hasOwnProperty.call(TANK_BY_ID, requestedTank) ? requestedTank : null;
 if (tankId && !params.has('autostart')) menu.select(tankId);
-if (mobile) { if (!localStorage.getItem('tw_mobile_q_init')) { menu.quality='low'; menu.root.querySelector('#m-q').value='low'; localStorage.setItem('tw_q','low'); localStorage.setItem('tw_mobile_q_init','1'); } const hint=document.createElement('div');hint.className='mobile-garage-hint';hint.textContent='手机版 v2 · 滑动查看全部功能 · 战斗建议横屏';menu.root.prepend(hint);
+if (mobile) { if (!localStorage.getItem('tw_mobile_q_init')) { menu.quality='medium'; menu.root.querySelector('#m-q').value='medium'; localStorage.setItem('tw_q','medium'); localStorage.setItem('tw_mobile_q_init','1'); } const hint=document.createElement('div');hint.className='mobile-garage-hint';hint.textContent='手机版 v2 · 滑动查看全部功能 · 战斗建议横屏';menu.root.prepend(hint);
  const inspect=document.createElement('button');inspect.className='mobile-inspect';inspect.textContent='全屏查看 3D 模型';menu.root.append(inspect);
  const back=document.createElement('button');back.className='mobile-inspect-back';back.textContent='返回车库';back.hidden=true;ui.append(back);
+ const graphicsButton=document.createElement('button');graphicsButton.className='mobile-inspect mobile-graphics-button';graphicsButton.textContent='画质设置 / Graphics settings';menu.root.append(graphicsButton);
+ graphicsButton.onclick=()=>{if(mode!=='menu')return;menu.show(false);openGraphicsPanel(ui,{quality:menu.quality,settings:mobileGraphics,maxDimension:Math.min(renderer.capabilities.maxTextureSize,renderer.getContext().getParameter(renderer.getContext().MAX_RENDERBUFFER_SIZE)),onSave:(quality,settings)=>{saveGraphics(settings);mobileGraphics=settings;menu.quality=quality;localStorage.setItem('tw_q',quality);menu.root.querySelector('#m-q').value=quality;resizeRenderer('menu');garage.resize(innerWidth,innerHeight);},onClose:()=>menu.show(true)});};
  const layoutButton=document.createElement('button');layoutButton.className='mobile-inspect mobile-layout-button';layoutButton.textContent='自定义战斗按键 / Controls';menu.root.append(layoutButton);
  layoutButton.onclick=()=>{if(mode!=='menu')return;menu.show(false);openTouchLayoutEditor(ui,()=>menu.show(true));};
  if(window.SteelFrontAndroid?.checkForUpdates){const update=document.createElement('button');update.className='mobile-inspect';update.textContent='检查更新 / Check for Updates';menu.root.append(update);update.onclick=()=>{if(mode==='menu')window.SteelFrontAndroid.checkForUpdates();};}
@@ -101,7 +106,7 @@ function start(opts, gesture = true) {
       const detailedModels = Promise.all(Array.from(lineup, id => loadDetailedTankModel(TANK_BY_ID[id])));
       const physicsEngine = await initPhysics();
       resizeRenderer(opts.quality);
-      game = new Game(renderer, ui, audio, { ...opts, physicsEngine, fixedGunTest: params.get('fixedGunTest') === '1', seed, match, onExit: () => {
+      game = new Game(renderer, ui, audio, { ...opts, graphics: mobile ? graphicsWorldOptions(mobileGraphics) : undefined, physicsEngine, fixedGunTest: params.get('fixedGunTest') === '1', seed, match, onExit: () => {
         game = null; window.__game = null; mode = 'menu';
         resizeRenderer('menu'); syncGarageBalance(); menu.show(true); garage.resize(innerWidth, innerHeight);
       } });
@@ -122,16 +127,21 @@ addEventListener('resize', () => { resizeRenderer(game?.quality ?? 'menu'); gara
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && game) game.frameRequested = true;
 });
-let last = performance.now(); let fpsAcc = 0, fpsN = 0; window.__fps = 0;
+let last = performance.now(), lastDraw=last, nextDraw=0; let fpsAcc = 0, fpsN = 0; window.__fps = 0;
 function loop() {
   requestAnimationFrame(loop); const now = performance.now(); const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  fpsAcc += dt; fpsN++; if (fpsAcc > 1) { window.__fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
-  if (mode === 'menu') { renderer.toneMappingExposure = 0.9; garage.render(dt); }
+  const limit=mobile?mobileGraphics.fps:0, interval=limit?1000/limit:0;
+  const draw=!interval||now+0.5>=nextDraw;
+  if(draw){nextDraw=interval?Math.max(nextDraw+interval,now-interval*.5+interval):now; }
+  let rendered=false;
+  if (mode === 'menu' && draw) { renderer.toneMappingExposure = 0.9; garage.render(Math.min(.1,(now-lastDraw)/1000)); rendered=true; }
   else if (mode === 'game' && game) {
     if (game.debugPaused) game.updateCamera(1 / 60);
     else game.update(dt);
-    if (!game.paused || game.debugPaused || game.frameRequested) game.render();
+    if (game.frameRequested||(draw&&(!game.paused||game.debugPaused))) { game.render(); rendered=true; }
   }
+  if(rendered){lastDraw=now;fpsN++;}
+  fpsAcc += dt; if(fpsAcc>1){window.__fps=fpsN/fpsAcc;fpsAcc=0;fpsN=0;}
 }
 loop();
 window.__ready = true;
@@ -139,4 +149,4 @@ window.__ready = true;
 if (window.SteelFrontAndroid) {
   requestAnimationFrame(() => requestAnimationFrame(() => window.SteelFrontAndroid?.garageReady()));
 }
-if (params.get('autostart')) start({ tankId: tankId || 'sherman', mapId: params.get('map') || 'village', quality: params.get('q') || (mobile?'low':(localStorage.getItem('tw_q') || gpuTier.tier)), loadout: params.get('loadout') ? params.get('loadout').split(',').map(Number) : undefined, items: params.get('items') ? params.get('items').split(',') : undefined, aimAssist: params.get('aa') !== '0' && localStorage.getItem('tw_aa') !== '0' }, false);
+if (params.get('autostart')) start({ tankId: tankId || 'sherman', mapId: params.get('map') || 'village', quality: params.get('q') || (localStorage.getItem('tw_q') || (mobile?'medium':gpuTier.tier)), loadout: params.get('loadout') ? params.get('loadout').split(',').map(Number) : undefined, items: params.get('items') ? params.get('items').split(',') : undefined, aimAssist: params.get('aa') !== '0' && localStorage.getItem('tw_aa') !== '0' }, false);
