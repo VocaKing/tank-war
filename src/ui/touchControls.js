@@ -1,6 +1,7 @@
 import { skillKey } from '../game/vehicleSkills.js';
 // Touch controls use the same vehicle inputs, aiming and firing logic as desktop.
 import { equipmentIcon, equipmentStatus } from './equipment.js';
+import { makeControlsMarkup, applyLayout, readLayout, SECONDARY } from './touchLayout.js';
 
 function updateEquipmentButton(button, slot) {
  const { state, label, count } = equipmentStatus(slot);
@@ -9,7 +10,7 @@ function updateEquipmentButton(button, slot) {
  button.dataset.equipment = key;
  button.dataset.state = state;
  button.setAttribute('aria-label', slot ? `${slot.def.name} · ${label} ${count}`.trim() : 'Empty equipment slot');
- button.innerHTML = `${equipmentIcon(slot?.id)}<span>${state === 'ready' ? count : label}</span>`;
+ (button.querySelector('.radial-caption')||button).innerHTML = `${equipmentIcon(slot?.id)}<span>${state === 'ready' ? count : label}</span>`;
 }
 export const isMobile = () => {
  const forced=new URLSearchParams(location.search).get('mobile');
@@ -20,8 +21,22 @@ export class TouchControls {
  constructor(game){
   this.g=game;this.throttle=0;this.steer=0;this.driveHeld=false;this.firing=false;this.listeners=[];
   const root=document.createElement('div');root.className='touch-controls';this.root=root;
-  root.innerHTML='<div class="touch-drive" aria-label="驾驶摇杆"><span>驾驶</span><i></i></div><div class="touch-actions"><button data-action="scope">开镜</button><button data-action="zoom">倍率</button><button data-action="armor">装甲视图</button><button data-action="lock">锁定</button><button data-action="ability">技能</button><button data-action="extraSkill" hidden>专属技能</button><button data-action="brace">驻锄</button><button data-action="mode">武器模式</button><button data-action="kit">装甲套件</button><button data-action="suspension">悬挂</button><button data-action="fire" class="touch-fire">开火</button></div><div class="touch-ammo"><button data-action="ammo0">弹 1</button><button data-action="ammo1">弹 2</button><button data-action="ammo2">弹 3</button><button data-action="item0">装备 1</button><button data-action="item1">装备 2</button><button data-action="item2">装备 3</button></div><div class="touch-top"><button data-action="score">战况</button><button data-action="pause">暂停</button></div><div class="touch-hint">左手驾驶 · 右手滑动战场瞄准 · 建议横屏</div>';
-  game.hud.root.append(root);game.hud.root.classList.add('touch-hud');
+  root.classList.add('radial-layout');
+  root.innerHTML=makeControlsMarkup();
+  game.hud.root.append(root);game.hud.root.classList.add('touch-hud','radial-hud');
+  const statusNode=game.hud.$('h-veh'),saved=readLayout();
+  const relayout=()=>applyLayout(root,saved,statusNode);
+  const observer=new ResizeObserver(relayout);observer.observe(root);this.listeners.push(()=>observer.disconnect());relayout();
+  let expanded=false,collapseTimer=null;
+  const setExpanded=value=>{
+   expanded=value;root.classList.toggle('radial-expanded',value);
+   game.hud.root.classList.toggle('radial-menu-open',value);
+   const more=root.querySelector('[data-action=more]');more.setAttribute('aria-expanded',String(value));more.querySelector('.radial-caption').textContent=value?'收起':'更多';
+   clearTimeout(collapseTimer);
+   if(value)collapseTimer=setTimeout(()=>setExpanded(false),5000);
+  };
+  setExpanded(false);this.collapse=()=>setExpanded(false);
+  this.listeners.push(()=>clearTimeout(collapseTimer));
   const canvas=game.renderer.domElement,drive=root.querySelector('.touch-drive'),knob=drive.querySelector('i');
   const on=(target,event,fn,opts)=>{target.addEventListener(event,fn,opts);this.listeners.push(()=>target.removeEventListener(event,fn,opts));};
   const ready=()=>!game.paused&&!game.ended&&game.player.alive;
@@ -39,6 +54,8 @@ export class TouchControls {
   for(const type of ['pointerup','pointercancel','lostpointercapture'])on(fire,type,e=>{if(e.pointerId===fireId){fireId=null;this.firing=false;}});
   const runAction=b=>{
    const a=b.dataset.action,p=game.player;
+   if(a==='more'){setExpanded(!expanded);return;}
+   if(SECONDARY.includes(a))setExpanded(false);
    if(a==='pause'){game.setPaused(!game.paused);return;}
    if(a==='score'){this.clear();const board=game.hud.$('h-board');const open=board.style.display!=='flex';game.hud.scoreboard(open);if(open){const box=board.querySelector('.box');if(box){const close=document.createElement('button');close.textContent='关闭战况';close.type='button';close.onpointerdown=e=>{e.preventDefault();e.stopPropagation();game.hud.scoreboard(false);};close.onclick=()=>game.hud.scoreboard(false);box.append(close);}}return;}
    if(!ready())return;
@@ -62,19 +79,19 @@ export class TouchControls {
    on(b,'pointerdown',e=>{if(e.button!==undefined&&e.button!==0)return;e.preventDefault();e.stopPropagation();runAction(b);},{passive:false});
    on(b,'click',e=>{e.stopPropagation();if(e.detail===0&&(!e.pointerType||e.pointerType===''))runAction(b);});
   }
-  this.clear=()=>{resetDrive();aimId=fireId=null;this.firing=false;};
+  this.clear=()=>{resetDrive();aimId=fireId=null;this.firing=false;setExpanded(false);};
   on(window,'blur',this.clear);on(document,'visibilitychange',()=>{if(document.hidden)this.clear();});
  }
  update(){
   const g=this.g,p=g.player;
-  const label=(b,v)=>{if(b.textContent!==v)b.textContent=v;};
+  const label=(b,v)=>{const cap=b.querySelector('.radial-caption')||b;if(cap.textContent!==v)cap.textContent=v;};
   this.root.classList.toggle('touch-paused',g.paused||g.ended||!p.alive);
   if(g.paused||g.ended||!p.alive)this.clear();
-  for(const b of this.root.querySelectorAll('button')){const a=b.dataset.action;if(a==='scope')label(b,g.cam.sniper?'退出开镜':'开镜');if(a==='zoom')label(b,g.cam.sniper?'×'+g.cam.zoom:'倍率');if(a==='armor')b.classList.toggle('active',g.armorView.enabled);if(a==='lock')b.classList.toggle('active',!!g.lock);
-   if(a.startsWith('ammo')){const i=+a.slice(4);label(b,'弹 '+(i+1)+' · '+(p.ammo[i]??0));b.classList.toggle('active',!p.abilities.usingSecondary&&p.shellIdx===i);}
+  for(const b of this.root.querySelectorAll('button')){const a=b.dataset.action;if(a==='scope'){label(b,g.cam.sniper?'退出':'瞄准');b.classList.toggle('active',g.cam.sniper);}if(a==='zoom')label(b,g.cam.sniper?'×'+g.cam.zoom:'倍率');if(a==='armor')b.classList.toggle('active',g.armorView.enabled);if(a==='lock')b.classList.toggle('active',!!g.lock);
+   if(a.startsWith('ammo')){const i=+a.slice(4);label(b,(p.spec.shells[i]?.type||('弹'+(i+1)))+' '+(p.ammo[i]??0));b.classList.toggle('active',!p.abilities.usingSecondary&&p.shellIdx===i);}
    if(a.startsWith('item'))updateEquipmentButton(b,p.equip.slots[+a.slice(4)]);
    if(a==='extraSkill'){b.hidden=skillKey(p.spec)!=='K';if(!b.hidden)label(b,p.vehicleSkill.cfg.name);}
-   if(a==='ability'&&skillKey(p.spec)==='G')label(b,p.vehicleSkill.cfg.name);
+   if(a==='ability'&&skillKey(p.spec)==='G'){label(b,p.vehicleSkill.cfg.name);b.title=p.vehicleSkill.cfg.name;}
    if(a==='ability'&&p.spec.secondary){label(b,p.abilities.usingSecondary?'副炮 · '+p.secondaryRounds:'切副炮');b.classList.toggle('active',p.abilities.usingSecondary);}
    if(a==='ability'&&p.spec.dozer){label(b,p.abilities.dozerActive?'收起推土铲':'推土铲');b.classList.toggle('active',p.abilities.dozerActive);}
    if(a==='brace')label(b,p.usesSpade?.()?'驻锄 · '+p.spadeState:p.spec.artillery?.autoDeploy?'部署 · '+p.autoArtilleryState:'驻锄');

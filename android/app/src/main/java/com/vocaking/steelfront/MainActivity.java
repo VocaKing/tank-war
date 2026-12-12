@@ -259,7 +259,7 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed() {
         if (web == null) { finish(); return; }
         if (intro != null) { if (intro.isReady()) intro.reveal(); else new AlertDialog.Builder(this).setMessage("Exit Steel Front?").setPositiveButton("Exit",(d,w)->finish()).setNegativeButton("Cancel",null).show(); return; }
-        web.evaluateJavascript("(function(){var g=window.__game;if(g&&!g.ended){g.setPaused(!g.paused);return 'handled';}var b=document.querySelector('.mobile-inspect-back:not([hidden])');if(b){b.click();return 'handled';}if(document.getElementById('save-return'))return 'editor';return 'exit';})()", value -> {
+        web.evaluateJavascript("(function(){if(window.__closeTouchLayoutEditor){window.__closeTouchLayoutEditor();return 'handled';}var g=window.__game;if(g&&!g.ended){g.setPaused(!g.paused);return 'handled';}var b=document.querySelector('.mobile-inspect-back:not([hidden])');if(b){b.click();return 'handled';}if(document.getElementById('save-return'))return 'editor';return 'exit';})()", value -> {
             if ("\"handled\"".equals(value)) return;
             if ("\"editor\"".equals(value)) {
                 new AlertDialog.Builder(this).setMessage("Return to garage? Unsaved balance changes may be lost.")

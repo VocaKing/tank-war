@@ -117,3 +117,70 @@ html.mobile-device .touch-hud .overlay button{touch-action:manipulation}
 html.mobile-device .touch-hud .panel,html.mobile-device .touch-hud .scope,html.mobile-device .touch-hud .markers{pointer-events:none}
 
 .touch-actions button[hidden]{display:none!important}
+
+/* Radial battle controls: the shared geometry module positions both real and
+   editor controls. Clipped sectors have actual wedge-shaped hit regions. */
+.radial-layout{position:absolute;inset:0;pointer-events:none;touch-action:none}
+.radial-layout .radial-control,
+html.mobile-device .touch-hud .radial-layout .radial-control{
+ position:absolute!important;left:var(--control-x)!important;top:var(--control-y)!important;
+ right:auto!important;bottom:auto!important;width:var(--control-w)!important;height:var(--control-h)!important;
+ min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;
+ box-sizing:border-box;transform:none!important;margin:0!important;pointer-events:auto!important;
+ touch-action:none!important;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
+}
+.radial-layout button.radial-control{display:grid;place-items:center;background:linear-gradient(145deg,#263542dc,#111b24dc);
+ border:1px solid #b4c8d08c;border-radius:7px;color:#f1f5f5;padding:0;font:700 10px system-ui,sans-serif;
+ text-shadow:0 1px 2px #000;box-shadow:inset 0 1px 1px #ffffff22}
+.radial-layout button.radial-control.active{background:linear-gradient(145deg,#8c7339ec,#50411fef);border-color:#ffe5a1}
+.radial-layout .radial-control:active{filter:brightness(1.4)}
+.radial-layout .radial-caption{pointer-events:none;line-height:1.04;text-align:center;max-width:95%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.radial-layout .touch-drive{border-radius:50%;background:radial-gradient(circle,#4b626c77 0 28%,#17242d9e 29% 70%,#9aafbd66 71% 73%,#2638449c 74%);border:1.5px solid #c1d5dd88;aspect-ratio:auto}
+.radial-layout .touch-drive span{position:absolute;top:17%;font-size:10px}
+.radial-layout .touch-drive i{width:43%;background:radial-gradient(circle at 35% 25%,#c3d2d8aa,#506570b0);border:1px solid #b7c5ca}
+.radial-layout button.touch-fire{border-radius:50%;border:2px solid #ffe2c2a8;background:radial-gradient(circle at 42% 35%,#bc7251d9,#773f32e0 58%,#3a2426e8 85%);font-size:calc(14px * var(--control-scale,1));box-shadow:inset 0 0 0 4px #221b1b50}
+.radial-layout button.ring-sector{border:0;border-radius:0;background:linear-gradient(145deg,#83949dcf,#253847e5 31%,#14222de8 80%);box-shadow:none;display:block}
+.radial-layout button.ring-sector.active{background:linear-gradient(145deg,#efd28edb,#82652de8 45%,#463b27e8)}
+.radial-layout button.ring-sector .radial-caption{position:absolute;left:var(--caption-x);top:var(--caption-y);transform:translate(-50%,-50%);width:calc(42px * var(--control-scale,1));max-width:none;font-size:calc(10px * var(--control-scale,1));line-height:1.05}
+.radial-layout button.ring-item{background:linear-gradient(145deg,#768e89cf,#283c3ce8 35%,#17282be8)}
+.radial-layout button.ring-item .radial-caption{display:flex;align-items:center;justify-content:center;flex-direction:column;width:calc(30px * var(--control-scale,1));font-size:calc(8px * var(--control-scale,1));gap:0;white-space:nowrap}
+.radial-layout .ring-item .equipment-icon{--icon-size:calc(18px * var(--control-scale,1));width:var(--icon-size);height:var(--icon-size);flex:none}
+.radial-layout .ring-item[data-state=active]{background:#315d43e8;color:#c8ffcd}
+.radial-layout .ring-item[data-state=cooldown]{color:#ffdf96}
+.radial-layout .ring-item[data-state=passive]{color:#b2dbfa}
+.radial-layout .ring-item[data-state=empty]{opacity:.58}
+.radial-layout button.compact-ammo,.radial-layout button.secondary-action,.radial-layout button.radial-more{font-size:calc(9px * var(--control-scale,1));border-radius:5px}
+.radial-layout button.radial-more{background:#263e4ce8;border-color:#a4bdc9a8}
+.radial-layout:not(.radial-expanded):not(.layout-preview) .secondary-action{display:none!important}
+.radial-layout [hidden]{display:none!important}
+.radial-layout.touch-paused .radial-control:not([data-action=more]):not([data-action=pause]):not([data-action=score]){visibility:hidden}
+.radial-layout.touch-paused .radial-more{visibility:hidden}
+.mobile-mode .radial-hud.radial-menu-open .panel.map{opacity:.18}
+html.mobile-device .radial-hud #h-veh{left:var(--control-x,35%)!important;top:var(--control-y,auto)!important;bottom:auto!important;right:auto!important;transform:none!important;width:var(--control-w,30vw)!important;min-height:var(--control-h,70px);padding:4px 7px;font-size:calc(9px * var(--control-scale,1));background:linear-gradient(150deg,#18262bdf,#0a1217dc);border-radius:6px;z-index:5}
+html.mobile-device .radial-hud #h-veh .vn{font-size:calc(11px * var(--control-scale,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.mobile-device .radial-hud #h-veh .hpbar{height:13px;margin:3px 0}
+html.mobile-device .radial-hud #h-veh .hpbar span{font-size:10px;line-height:13px}
+html.mobile-device .radial-hud #h-veh .row{gap:3px;flex-wrap:wrap}
+html.mobile-device .radial-hud #h-veh .crew{margin-top:2px;gap:2px}
+html.mobile-device .radial-hud #h-veh .crew span,html.mobile-device .radial-hud #h-veh .mod{font-size:calc(8px * var(--control-scale,1));padding:1px 2px}
+html.mobile-device .radial-hud #h-veh .hp-events{left:auto;right:0;top:-12px;transform:translateY(-50%);justify-items:end}
+html.mobile-device .radial-hud .status{bottom:calc(var(--control-h,96px) + 14px);max-width:36vw;padding:2px 5px;font-size:9px}
+html.mobile-device .radial-hud .panel.map{top:50px}
+html.mobile-device .menu>.mobile-layout-button{order:4}
+.touch-layout-editor{position:fixed;inset:0;z-index:200;pointer-events:auto;background:#10191f;color:#e9f0f4;overflow:hidden;font-family:system-ui,sans-serif}
+.touch-layout-editor .layout-stage{position:absolute;inset:0;overflow:hidden;background:linear-gradient(#354b5b 0 36%,#50624a 37%,#25392c 100%);pointer-events:auto}
+.layout-sky{position:absolute;inset:0;background:repeating-linear-gradient(115deg,transparent 0 75px,#05111619 76px 78px);pointer-events:none}
+.layout-preview-reticle{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:38px;color:#d0e3c9;opacity:.65;pointer-events:none}
+.layout-preview-teams{position:absolute;top:12px;left:50%;transform:translateX(-50%);font-size:10px;opacity:.75;white-space:nowrap;pointer-events:none}
+.layout-preview-map{position:absolute;top:48px;right:9px;width:clamp(65px,21vmin,120px);aspect-ratio:1;display:grid;place-items:center;font-size:11px;background:repeating-linear-gradient(0deg,#34463888 0 12px,#77815b88 13px 14px);border:1px solid #a5ba9b88;pointer-events:none}
+.layout-preview .secondary-action{display:grid!important}
+.layout-preview .layout-selected{filter:brightness(1.5) drop-shadow(0 0 5px #ffdb85);outline:1px solid #ffdb85;z-index:3}
+.layout-status-demo{border:1px solid #91aab5;border-radius:7px;background:#13232bdd;padding:5px;display:flex;flex-direction:column;justify-content:center;gap:3px;font-size:10px;overflow:hidden}
+.layout-status-demo small{font-size:8px;color:#b2c6cb}
+.demo-hp{background:#31814b;color:white;text-align:center;border-radius:3px;font-weight:700}
+.layout-toolbar{position:absolute;left:50%;top:45px;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px;padding:5px 7px;background:#0b121bee;border:1px solid #8ca3af7d;border-radius:8px;max-width:72vw;width:max-content;z-index:9;font-size:11px;pointer-events:auto}
+.layout-toolbar button,.layout-toolbar select{font:inherit;color:#fff;background:#263b47;border:1px solid #6e8693;border-radius:4px;padding:5px}
+.layout-toolbar button.save-layout{background:#c9a35b;color:#151410;font-weight:800}
+.layout-toolbar input[type=range]{width:65px;vertical-align:middle;margin:0 4px}
+.layout-toolbar label{white-space:nowrap;display:flex;align-items:center}
+.layout-tip{position:absolute;left:50%;top:31%;transform:translateX(-50%);text-align:center;max-width:50vw;font-size:10px;color:#e6eff2;background:#10191e99;padding:4px 8px;border-radius:4px;pointer-events:none}

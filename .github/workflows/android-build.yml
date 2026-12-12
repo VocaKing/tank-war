@@ -21,6 +21,7 @@ jobs:
       - name: Build exact web snapshot
         run: |
           npm ci
+          node tools_touch_layout.mjs
           npm run build
           node android/verify-web-assets.mjs
       - uses: actions/setup-java@v4

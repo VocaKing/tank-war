@@ -58,3 +58,15 @@ readiness. It honors reduced animations; the loading indicator reflects actual
 readiness. After the cinematic, waiting redraws are capped at 10 Hz. No new
 asset files, permissions, game mechanics or remote dependencies were added.
 Native rendering remains subject to on-device visual and performance testing.
+
+## Android preview.4 — radial touch HUD
+Circular movement and firing controls, upper-left scope/active-skill annular
+sectors and three lower-left equipment sectors (original slots, not hard-coded
+repairs), compact ammo top-left, vehicle state bottom-center, and a collapsed
+top-right secondary menu (auto-collapse after selection or 5 seconds).
+Garage > 自定义战斗按键 / Controls opens a live geometry editor. Each control
+(including expanded actions and status) can move and resize independently.
+Fire-ring linkage is enabled by default for whole-group move/scale; uncheck to
+adjust individually. Save persists normalized positions and scales locally;
+Cancel discards changes; Default restores defaults when saved. Layout clamps
+to the visible viewport. Original desktop bindings and gameplay unchanged.

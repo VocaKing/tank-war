@@ -13,6 +13,7 @@ import { isMobile } from './ui/touchControls.js';
 import { renderPixelRatio } from './render/pixelRatio.js';
 import { detectGpuTier } from './render/gpuTier.js';
 import './ui/mobile.css';
+import { openTouchLayoutEditor } from './ui/touchLayoutEditor.js';
 
 const canvas = document.getElementById('gl'); const ui = document.getElementById('ui');
 const params = new URLSearchParams(location.search);
@@ -70,6 +71,8 @@ if (tankId && !params.has('autostart')) menu.select(tankId);
 if (mobile) { if (!localStorage.getItem('tw_mobile_q_init')) { menu.quality='low'; menu.root.querySelector('#m-q').value='low'; localStorage.setItem('tw_q','low'); localStorage.setItem('tw_mobile_q_init','1'); } const hint=document.createElement('div');hint.className='mobile-garage-hint';hint.textContent='手机版 v2 · 滑动查看全部功能 · 战斗建议横屏';menu.root.prepend(hint);
  const inspect=document.createElement('button');inspect.className='mobile-inspect';inspect.textContent='全屏查看 3D 模型';menu.root.append(inspect);
  const back=document.createElement('button');back.className='mobile-inspect-back';back.textContent='返回车库';back.hidden=true;ui.append(back);
+ const layoutButton=document.createElement('button');layoutButton.className='mobile-inspect mobile-layout-button';layoutButton.textContent='自定义战斗按键 / Controls';menu.root.append(layoutButton);
+ layoutButton.onclick=()=>{if(mode!=='menu')return;menu.show(false);openTouchLayoutEditor(ui,()=>menu.show(true));};
  inspect.onclick=()=>{menu.show(false);back.hidden=false;};
  back.onclick=()=>{back.hidden=true;menu.show(true);};
  }
