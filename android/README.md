@@ -47,3 +47,14 @@ rather than concealing errors. Android animation scale zero disables the
 cinematic timing. This plays on cold start (and renderer recovery), not every
 return from the editor or background. Visual and lifecycle QA on a device is
 still required.
+
+### FORGE / 02 — cinematic upgrade (preview.3)
+Original native vector animation: perspective hangar and shadowed tank motif,
+foreground shutter reveal, staggered perspective plate assembly, layered steel
+chamfers and milling marks, gold spine lock, deterministic ballistic sparks,
+rotating engraved ring and title reflection. The cinematic lasts 3.55 seconds
+when the garage is ready, with a 540 ms crossfade, and can be skipped after
+readiness. It honors reduced animations; the loading indicator reflects actual
+readiness. After the cinematic, waiting redraws are capped at 10 Hz. No new
+asset files, permissions, game mechanics or remote dependencies were added.
+Native rendering remains subject to on-device visual and performance testing.

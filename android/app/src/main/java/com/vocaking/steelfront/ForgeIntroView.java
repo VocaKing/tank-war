@@ -3,7 +3,6 @@ package com.vocaking.steelfront;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -16,167 +15,265 @@ import android.view.MotionEvent;
 import android.view.View;
 import java.util.Random;
 
-/** Original, resolution-independent Steel Front cold-start title sequence. */
+/** Steel Front: FORGE / 02. Entirely original native vector cinematic. */
 public final class ForgeIntroView extends View {
-    private static final int GOLD = 0xffd9b273, INK = 0xff090d10;
-    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path shape = new Path();
-    private final RectF rect = new RectF();
-    private final Typeface title = Typeface.create("sans-serif-condensed", Typeface.BOLD);
-    private final Typeface mono = Typeface.create("monospace", Typeface.NORMAL);
-    private final float[] sparkAngle = new float[56], sparkSpeed = new float[56], sparkDelay = new float[56];
-    private final long start = SystemClock.uptimeMillis();
-    private final boolean reduced = !ValueAnimator.areAnimatorsEnabled();
-    private long fadeStart = -1;
-    private boolean ready, slow, completed;
+    private static final int INK=0xff080b0e, GOLD=0xffe6b76c;
+    private static final float DURATION=3.55f;
+    private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path temp=new Path();
+    private final RectF rect=new RectF();
+    private final Typeface title=Typeface.create("sans-serif-condensed",Typeface.BOLD);
+    private final Typeface mono=Typeface.create("monospace",Typeface.NORMAL);
+    private final long start=SystemClock.uptimeMillis();
+    private final boolean reduced=!ValueAnimator.areAnimatorsEnabled();
+    private final float[] sx=new float[112], sy=new float[112], sl=new float[112], sa=new float[112];
+    private final float[] angle=new float[104], velocity=new float[104], delay=new float[104], life=new float[104];
+    private final float[] dustX=new float[48],dustY=new float[48],dustV=new float[48];
+    private final Path plateOuter=path(-147,-61,-57,-103,-8,-78,-8,71,-49,109,-147,35);
+    private final Path plateBevel=path(-141,-57,-57,-97,-15,-73,-15,68,-49,101,-141,32);
+    private final Path plateFace=path(-126,-48,-58,-80,-31,-66,-31,60,-51,82,-126,24);
+    private final Path faceInset=path(-116,-43,-58,-72,-40,-61,-40,56,-52,71,-116,20);
+    private final Path crest=path(-31,-83,0,-99,31,-83,31,68,0,98,-31,68);
+    private long fadeStart=-1;
+    private boolean ready,slow,completed;
     private Runnable completion;
-
-    public ForgeIntroView(Context context) {
-        super(context);
-        setClickable(true);
-        setContentDescription("Steel Front. Starting game. Tap to skip once ready.");
-        Random rng = new Random(0x53544545L);
-        for (int i=0;i<sparkAngle.length;i++) {
-            sparkAngle[i]=(float)(rng.nextDouble()*Math.PI*2);
-            sparkSpeed[i]=30+rng.nextFloat()*150;
-            sparkDelay[i]=rng.nextFloat()*0.37f;
+    public ForgeIntroView(Context context){
+        super(context);setClickable(true);
+        setContentDescription("Steel Front is starting. Tap to skip when ready.");
+        Random r=new Random(0x53544632L);
+        for(int i=0;i<sx.length;i++){
+            sx[i]=-145+r.nextFloat()*122;sy[i]=-105+r.nextFloat()*211;
+            sl[i]=2+r.nextFloat()*23;sa[i]=r.nextFloat();
+        }
+        for(int i=0;i<angle.length;i++){
+            angle[i]=(float)(r.nextDouble()*Math.PI*2);
+            velocity[i]=65+r.nextFloat()*255;delay[i]=r.nextFloat()*.22f;
+            life[i]=.27f+r.nextFloat()*.82f;
+        }
+        for(int i=0;i<dustX.length;i++){
+            dustX[i]=r.nextFloat()*1300-650;dustY[i]=r.nextFloat()*560-280;dustV[i]=4+r.nextFloat()*16;
         }
     }
-    public void setCompletion(Runnable callback) { completion=callback; }
-    public boolean isReady() { return ready; }
-    public void showSlow() { slow=true; invalidate(); }
-    public void markReady() {
-        ready=true; invalidate();
-        if (reduced) reveal();
+    public void setCompletion(Runnable callback){completion=callback;}
+    public boolean isReady(){return ready;}
+    public void showSlow(){slow=true;invalidate();}
+    public void markReady(){ready=true;setContentDescription("Steel Front garage ready. Tap to enter.");invalidate();if(reduced)reveal();}
+    public void reveal(){if(fadeStart<0){fadeStart=SystemClock.uptimeMillis();invalidate();}}
+    private static float clamp(float t){return Math.max(0,Math.min(1,t));}
+    private static float smooth(float t){t=clamp(t);return t*t*(3-2*t);}
+    private static float ease(float t){t=1-clamp(t);return 1-t*t*t;}
+    private static int alpha(int color,float opacity){return (((int)(clamp(opacity)*255))<<24)|(color&0xffffff);}
+    private static float pulse(float t,float center,float width){float q=(t-center)/width;return (float)Math.exp(-q*q);}
+    private static Path path(float... v){Path p=new Path();p.moveTo(v[0],v[1]);for(int i=2;i<v.length;i+=2)p.lineTo(v[i],v[i+1]);p.close();return p;}
+    private void color(int c){p.setShader(null);p.setColor(c);p.setStyle(Paint.Style.FILL);p.setStrokeWidth(1);}
+    private void gradient(float x,float y,float x2,float y2,int[] colors,float[] stops){
+        color(0xffffffff);p.setShader(new LinearGradient(x,y,x2,y2,colors,stops,Shader.TileMode.CLAMP));
     }
-    public void reveal() {
-        if (fadeStart<0) { fadeStart=SystemClock.uptimeMillis(); invalidate(); }
+    private void radial(float x,float y,float radius,int[] colors){
+        color(0xffffffff);p.setShader(new RadialGradient(x,y,radius,colors,null,Shader.TileMode.CLAMP));
     }
-    private static float clamp(float t) { return Math.max(0,Math.min(1,t)); }
-    private static float smooth(float t) { t=clamp(t);return t*t*(3-2*t); }
-    private void color(int c) { p.setShader(null);p.setColor(c);p.setStyle(Paint.Style.FILL);p.setStrokeWidth(1); }
-    private void poly(Canvas c,float... xy) {
-        shape.reset();shape.moveTo(xy[0],xy[1]);
-        for(int i=2;i<xy.length;i+=2)shape.lineTo(xy[i],xy[i+1]);
-        shape.close();c.drawPath(shape,p);
+    private void poly(Canvas c,int col,float... v){
+        color(col);temp.reset();temp.moveTo(v[0],v[1]);for(int i=2;i<v.length;i+=2)temp.lineTo(v[i],v[i+1]);temp.close();c.drawPath(temp,p);
     }
-    private void line(Canvas c,float x,float y,float x2,float y2,int col,float width) {
+    private void line(Canvas c,float x,float y,float x2,float y2,int col,float width){
         color(col);p.setStrokeWidth(width);c.drawLine(x,y,x2,y2,p);
     }
-    private void lettering(Canvas c,String text,float x,float y,float size,Typeface font,int col,float spacing) {
+    private void text(Canvas c,String value,float x,float y,float size,Typeface font,int col,float tracking){
         color(col);p.setTypeface(font);p.setTextSize(size);p.setTextAlign(Paint.Align.LEFT);
-        float total=p.measureText(text)+spacing*Math.max(0,text.length()-1);
-        float at=x-total/2;
-        for(int i=0;i<text.length();i++){
-            String ch=text.substring(i,i+1);c.drawText(ch,at,y,p);at+=p.measureText(ch)+spacing;
-        }
+        float width=0;for(int i=0;i<value.length();i++)width+=p.measureText(value.substring(i,i+1));
+        width+=tracking*Math.max(0,value.length()-1);
+        float at=x-width/2;
+        for(int i=0;i<value.length();i++){String ch=value.substring(i,i+1);c.drawText(ch,at,y,p);at+=p.measureText(ch)+tracking;}
     }
-    private void plate(Canvas c,boolean left,float offset) {
-        c.save();c.translate(left?-offset:offset,0);if(!left)c.scale(-1,1);
-        // Each half has a cut shoulder, stepped bevel and interlocking central ridge.
-        color(0xff13191d);
-        poly(c,-139,-64,-35,-101,-3,-76,-3,72,-45,105,-139,36);
-        p.setShader(new LinearGradient(-135,-95,-15,100,
-            new int[]{0xffbbc5c8,0xff69777f,0xff303b43,0xff8e9ba2,0xff293139},
-            new float[]{0,.23f,.52f,.76f,1},Shader.TileMode.CLAMP));
-        poly(c,-129,-59,-36,-90,-9,-71,-9,68,-45,94,-129,30);
-        color(0xff1b252b);poly(c,-111,-49,-39,-72,-24,-61,-24,61,-46,78,-111,22);
-        p.setShader(new LinearGradient(-110,-60,-32,82,new int[]{0xff8e9b9e,0xff424f56,0xff1d272c},null,Shader.TileMode.CLAMP));
-        poly(c,-104,-44,-40,-65,-30,-58,-30,57,-46,70,-104,18);
-        color(0xffd0b177);poly(c,-129,-59,-36,-90,-9,-71,-15,-68,-37,-82,-124,-54);
-        color(0xff151d21);poly(c,-104,-44,-97,-40,-97,16,-46,64,-46,70,-104,18);
-        // Recessed armor bolts with small grazing highlights.
+
+    private void backdrop(Canvas c,float t,float hw,float hh){
+        radial(0,-42,Math.max(hw,hh),new int[]{0xff252f36,0xff11191f,INK});
+        c.drawRect(-hw,-hh,hw,hh,p);
+        float drift=(1-ease(t/2.8f))*25;
+        c.save();c.translate(drift,0);
+        // Oblique steel hangar ribs and a perspective floor.
+        for(int i=-4;i<=4;i++){
+            float x=i*155;
+            poly(c,0xff10171c,x-17,-hh,x+10,-hh,x+120,hh,x+91,hh);
+            line(c,x+10,-hh,x+120,hh,0x283f5059,1);
+        }
+        float horizon=38;
+        for(int i=-9;i<=9;i++)line(c,i*17,horizon,i*125,hh,0x253f515c,.8f);
+        for(int i=0;i<10;i++){float z=i/9f;float y=horizon+(hh-horizon)*z*z;line(c,-hw,y,hw,y,0x253f515c,.7f);}
+        c.restore();
+        // Distant armored silhouette is a designed atmospheric mark, not a vehicle model.
+        c.save();c.translate(0,66);c.scale(1.6f,1.6f);
+        poly(c,0xff11191e,-195,4,-156,-15,-82,-30,90,-30,157,-9,195,11,167,32,-169,32);
+        poly(c,0xff19232a,-77,-31,-64,-62,58,-62,89,-29);
+        poly(c,0xff19232a,52,-53,188,-71,194,-63,65,-45);
+        for(int i=0;i<7;i++){color(0xff0d1418);c.drawCircle(-138+i*45,15,17,p);}
+        line(c,-158,-17,-85,-31,0x42566a75,1);
+        c.restore();
+        // Two moving spotlights, held very low to avoid competing with the insignia.
+        float lightX=-150+300*ease(t/3);
+        radial(lightX,-110,260,new int[]{0x285b8ba0,0x10586c7b,0x00000000});c.drawRect(-hw,-hh,hw,hh,p);
+        radial(-lightX,90,230,new int[]{0x236f4b2b,0x125e4029,0x00000000});c.drawRect(-hw,-hh,hw,hh,p);
+        for(int i=0;i<dustX.length;i++){
+            float x=dustX[i]+t*dustV[i]*.4f,y=dustY[i]-t*dustV[i];
+            color(alpha(0xff9b8063,.10f+(i%4)*.025f));c.drawCircle(x,y,.7f+i%3*.3f,p);
+        }
+        // Dark vignette at the screen edges, composited over the environment.
+        radial(0,0,Math.max(hw,hh)*1.05f,new int[]{0x00000000,0x16000000,0xbd000000});
+        c.drawRect(-hw,-hh,hw,hh,p);
+    }
+
+    private void plate(Canvas c,boolean left,float t,float heat){
+        float arrival=ease((t-(left?.33f:.52f))/.91f);
+        float overshoot=(float)Math.sin(clamp((t-1.21f)/.28f)*Math.PI)*3.5f;
+        float off=(1-arrival)*214-overshoot;
+        c.save();c.translate(left?-off:off,(1-arrival)*(left?-35:31));c.rotate((left?-1:1)*(1-arrival)*13);
+        c.scale(.36f+.64f*arrival,1);if(!left)c.scale(-1,1);
+        // Extruded sidewalls cast an actual offset shadow with individually shaded faces.
+        c.save();c.translate(8,9);color(0xff06090b);c.drawPath(plateOuter,p);c.restore();
+        gradient(-150,-100,-12,105,new int[]{0xff303c43,0xff0b1115,0xff35434b,0xff11181c},null);c.drawPath(plateOuter,p);
+        gradient(-145,-103,-15,108,new int[]{0xffd9e0e2,0xff71838e,0xff333f47,0xffa2adb0,0xff30383c},new float[]{0,.23f,.46f,.70f,1});
+        c.drawPath(plateBevel,p);
+        color(0xff10191f);c.drawPath(plateFace,p);
+        gradient(-124,-80,-45,85,new int[]{0xff7b8a91,0xff3d4b54,0xff212b32,0xff4d5b61},null);
+        c.drawPath(faceInset,p);
+        c.save();c.clipPath(plateFace);
+        // Fine directional milling texture and scattered edge wear are clipped to steel.
+        for(int i=0;i<sx.length;i++){
+            line(c,sx[i],sy[i],sx[i]+sl[i],sy[i]-sl[i]*.12f,alpha(i%3==0?0xff060a0c:0xffd1dcde,.035f+.12f*sa[i]),.55f+sa[i]*.45f);
+        }
+        float sweep=clamp((t-2.17f)/.83f);
+        if(sweep>0&&sweep<1){
+            float xx=-210+sweep*255;
+            gradient(xx-44,0,xx+44,15,new int[]{0x00000000,0x7ad9e9ee,0x25e7c58c,0x00000000},new float[]{0,.43f,.65f,1});
+            c.drawRect(-155,-115,-2,115,p);
+        }
+        c.restore();
+        // Thin glancing highlight on machined chamfers.
+        line(c,-141,-57,-57,-97,0xffc4cdd0,1.3f);
+        line(c,-57,-97,-15,-73,0xff94a4ab,1.1f);
+        line(c,-141,32,-49,101,0xff1a242a,2.2f);
+        line(c,-126,-48,-58,-80,0x805f757e,1);
         for(int i=0;i<3;i++){
-            float yy=-29+i*19; color(0xff182126); c.drawCircle(-116,yy,3.4f,p);
-            color(0xff879298);c.drawCircle(-116.5f,yy-0.8f,1.5f,p);
+            float y=-29+i*21;
+            color(0xff10171b);c.drawCircle(-134,y,4.6f,p);
+            gradient(-137,y-4,-131,y+4,new int[]{0xffa5b0b6,0xff39454c,0xff182125},null);c.drawCircle(-134,y,3.5f,p);
+            line(c,-136,y+1,-132,y-1,0xff13191c,1);
+        }
+        if(heat>.01)line(c,-8,-76,-8,68,alpha(GOLD,heat*.84f),2.2f);
+        c.restore();
+    }
+
+    private void core(Canvas c,float t){
+        float a=smooth((t-1.13f)/.29f);
+        c.save();c.scale(.72f+.28f*a,.72f+.28f*a);
+        // Central locking spine: recessed black metal with an inset brass crest.
+        color(alpha(0xff060a0d,a));c.drawPath(crest,p);
+        for(int i=0;i<3;i++){
+            float y=-41+i*33;
+            float k=smooth((t-1.35f-i*.09f)/.24f);
+            c.save();c.translate(0,(1-k)*-17);
+            poly(c,alpha(0xff0c1013,k),-34,y+4,0,y-13,34,y+4,34,y+25,0,y+9,-34,y+25);
+            temp.reset();temp.moveTo(-30,y);temp.lineTo(0,y-14);temp.lineTo(30,y);
+            temp.lineTo(30,y+17);temp.lineTo(0,y+3);temp.lineTo(-30,y+17);temp.close();
+            gradient(0,y-15,0,y+18,new int[]{alpha(0xfff5de9b,k),alpha(0xffbe8b43,k),alpha(0xff715027,k),alpha(0xffd5ac63,k)},new float[]{0,.33f,.75f,1});
+            c.drawPath(temp,p);
+            line(c,-30,y,0,y-14,alpha(0xfff8dfaa,k),1.2f);line(c,0,y-14,30,y,alpha(0xffd8b475,k),1.1f);
+            c.restore();
         }
         c.restore();
     }
 
-    @Override protected void onDraw(Canvas c) {
-        super.onDraw(c);
-        long now=SystemClock.uptimeMillis();
-        float t=reduced?3f:(now-start)/1000f;
-        if(ready && t>=2.85f && fadeStart<0) reveal();
-        float fade=fadeStart<0?0:clamp((now-fadeStart)/(reduced?1f:380f));
-        if(fade>=1f) {
-            if(!completed){completed=true;Runnable cb=completion;if(cb!=null)post(cb);}
-            return;
+    private void sparks(Canvas c,float t){
+        for(int i=0;i<angle.length;i++){
+            float age=t-1.38f-delay[i];
+            if(age<=0||age>=life[i])continue;
+            float f=1-age/life[i],dx=(float)Math.cos(angle[i]),dy=(float)Math.sin(angle[i]);
+            float x=dx*velocity[i]*age,y=dy*velocity[i]*age+age*age*115;
+            float trail=(5+velocity[i]*.045f)*f;
+            line(c,x,y,x-dx*trail,y-(dy+.32f*age)*trail,alpha(i%4==0?0xffffeed0:0xffef9c4b,f*.86f),.55f+f*1.55f);
         }
-        int save=c.saveLayerAlpha(0,0,getWidth(),getHeight(),(int)(255*(1-fade)));
-        color(INK);c.drawColor(INK);
-        float unit=Math.min(getWidth()/900f,getHeight()/490f);
-        c.translate(getWidth()/2f,getHeight()/2f);c.scale(unit,unit);
-        float hw=getWidth()/(2f*unit),hh=getHeight()/(2f*unit);
-        p.setShader(new RadialGradient(0,-36,Math.max(hw,hh),new int[]{0xff29343b,0xff10181d,INK},null,Shader.TileMode.CLAMP));
-        c.drawRect(-hw,-hh,hw,hh,p);
-        // Fine grid and blueprint construction lines, softly receding into darkness.
-        for(float x=-hw;x<hw;x+=32)line(c,x,-hh,x,hh,0x182e4751,.7f);
-        for(float y=-hh;y<hh;y+=32)line(c,-hw,y,hw,y,0x182e4751,.7f);
-        for(int i=0;i<12;i++){
-            float x=-390+i*70;line(c,x,-180,x+180,180,0x102e4751,1);
-        }
-        color(0xff52616a);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);
-        rect.set(-174,-151,174,146);c.drawOval(rect,p);
-        for(int i=0;i<48;i++){
-            c.save();c.rotate(i*7.5f,0,-3);line(c,0,-151,0,i%4==0?-140:-146,0x805a6970,1);c.restore();
-        }
-        line(c,-320,-40,-180,-40,0x806a7b83,1);
-        line(c,180,-40,320,-40,0x806a7b83,1);
-        lettering(c,"S F / 0 1",-297,-50,9,mono,0xff85949d,.9f);
-        lettering(c,"A R M O U R",297,-50,9,mono,0xff85949d,.9f);
-        c.save();c.translate(0,-35);
-        float assembly=smooth((t-.18f)/1.02f);
-        float offset=(1-assembly)*155;
-        plate(c,true,offset);plate(c,false,offset);
-        // Interlocking chevrons in the centre replace a generic shield or tank clipart.
-        float centre=smooth((t-.9f)/.42f);
-        c.save();c.scale(.75f+.25f*centre,.75f+.25f*centre);
-        color(((int)(centre*255)<<24)|0x00d7b275);
-        poly(c,-31,-34,0,-48,31,-34,31,-16,0,-30,-31,-16);
-        poly(c,-31,-5,0,-19,31,-5,31,13,0,-1,-31,13);
-        poly(c,-31,24,0,10,31,24,31,42,0,28,-31,42);
-        c.restore();
-        float pulse=(float)Math.exp(-Math.pow((t-1.22f)/.14f,2));
-        if(pulse>.01){
-            p.setShader(new RadialGradient(0,0,92,new int[]{((int)(pulse*135)<<24)|0xffc477,0x00ffc477},null,Shader.TileMode.CLAMP));
-            c.drawCircle(0,0,92,p);
-        }
-        // Short individual weld sparks; no full-screen flash.
-        if(!reduced) for(int i=0;i<sparkAngle.length;i++){
-            float age=t-1.10f-sparkDelay[i];
-            if(age<=0 || age>.65f)continue;
-            float f=1-age/.65f,dx=(float)Math.cos(sparkAngle[i]),dy=(float)Math.sin(sparkAngle[i]);
-            float x=dx*sparkSpeed[i]*age,y=dy*sparkSpeed[i]*age+age*age*85;
-            line(c,x,y,x-dx*(4+f*6),y-dy*(4+f*6),((int)(f*210)<<24)|0x00efba78,1.2f);
-        }
-        c.restore();
-        float titleIn=smooth((t-1.22f)/.50f);
-        int alpha=(int)(255*titleIn);
-        float titleY=136+(1-titleIn)*9;
-        lettering(c,"STEEL FRONT",0,titleY,53,title,(alpha<<24)|0x00d9e0e0,5.5f);
-        // A moving warm highlight confined to the title glyphs.
-        float sweep=clamp((t-1.70f)/.80f);
-        if(sweep>0&&sweep<1&&!reduced){
-            c.save();c.clipRect(-330+sweep*570, titleY-55,-265+sweep*570,titleY+5);
-            lettering(c,"STEEL FRONT",0,titleY,53,title,0xffe8bd7d,5.5f);c.restore();
-        }
-        line(c,-168,151,168,151,(alpha<<24)|0x00b2925b,1);
-        lettering(c,"F O R G E D   I N   S T E E L",0,171,12,mono,(alpha<<24)|0x008c9ba1,1);
-        String status=ready?"GARAGE READY  /  TAP TO SKIP":slow?"STILL INITIALIZING GARAGE...":"INITIALIZING GARAGE";
-        lettering(c,status,0,hh-24,10,mono,0xff92a1aa,1);
-        float barY=hh-44;
-        line(c,-84,barY,84,barY,0xff344049,2);
-        if(ready)line(c,-84,barY,84,barY,GOLD,2);
-        else {
-            float travel=reduced?.5f:(float)((Math.sin(t*3)+1)*.5);
-            float x=-84+travel*124;
-            line(c,x,barY,x+44,barY,GOLD,2);
-        }
-        c.restoreToCount(save);
-        if(!completed && (fadeStart>=0 || !reduced || !ready)) postInvalidateDelayed(reduced?100:16);
     }
-    @Override public boolean onTouchEvent(MotionEvent e) {
+
+    @Override protected void onDraw(Canvas c){
+        super.onDraw(c);
+        if(getWidth()==0||getHeight()==0)return;
+        long now=SystemClock.uptimeMillis();
+        float t=reduced?DURATION:(now-start)/1000f;
+        if(ready&&t>=DURATION&&fadeStart<0)reveal();
+        float fade=fadeStart<0?0:smooth((now-fadeStart)/(reduced?1f:540f));
+        if(fade>=1){if(!completed){completed=true;Runnable cb=completion;if(cb!=null)post(cb);}return;}
+        int outer=c.save();
+        if(fade>0)c.saveLayerAlpha(0,0,getWidth(),getHeight(),(int)(255*(1-fade)));
+        c.drawColor(INK);
+        float unit=Math.min(getWidth()/940f,getHeight()/510f);
+        c.translate(getWidth()*.5f,getHeight()*.5f);c.scale(unit,unit);
+        float hw=getWidth()/(2*unit),hh=getHeight()/(2*unit);
+        float sceneT=Math.min(t,DURATION);
+        backdrop(c,sceneT,hw,hh);
+        // Establishing shot: two foreground steel shutters slide away from the forge.
+        float open=ease((sceneT-.08f)/.85f);
+        if(open<1){
+            for(int side:new int[]{-1,1}){
+                c.save();c.scale(side,1);c.translate(open*(hw+230),0);
+                poly(c,0xff12191e,-38,-hh,hw+230,-hh,hw+230,hh,-91,hh);
+                poly(c,0xff36434a,-38,-hh,-23,-hh,-76,hh,-91,hh);
+                line(c,-23,-hh,-76,hh,0xff718087,1.6f);c.restore();
+            }
+        }
+        float insignia=smooth((sceneT-.12f)/.55f);
+        float hit=pulse(sceneT,1.42f,.13f);
+        c.save();c.translate(0,-43);
+        float zoom=.88f+.12f*ease(sceneT/2.5f)+.035f*hit;
+        c.scale(zoom,zoom);
+        radial(0,3,185,new int[]{alpha(0xffd5a367,.12f+hit*.28f),0x183b4650,0x00000000});c.drawCircle(0,0,185,p);
+        // Precision-machined ring segments rotate subtly during assembly.
+        c.save();c.rotate((1-ease(sceneT/2.5f))*-18);
+        rect.set(-171,-171,171,171);color(alpha(0xff6f8793,.4f*insignia));p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.85f);
+        c.drawOval(rect,p);
+        for(int i=0;i<60;i++){
+            c.save();c.rotate(i*6);line(c,0,-171,0,i%5==0?-158:-166,alpha(0xff9bafb9,insignia*(i%5==0?.55f:.22f)),i%5==0?1.1f:.6f);c.restore();
+        }
+        c.restore();
+        line(c,-315,0,-181,0,alpha(0xff73848e,.38f*insignia),.8f);
+        line(c,181,0,315,0,alpha(0xff73848e,.38f*insignia),.8f);
+        text(c,"SF // 02",-273,-12,10,mono,alpha(0xffb4c0c6,.60f*insignia),1);
+        text(c,"STEEL ALLOY",273,-12,10,mono,alpha(0xffb4c0c6,.60f*insignia),1);
+        plate(c,true,sceneT,hit);plate(c,false,sceneT,hit);core(c,sceneT);
+        if(hit>.005){
+            radial(0,0,95,new int[]{alpha(0xffffd99d,hit*.42f),alpha(0xffffa34b,hit*.14f),0x00ffaa55});c.drawCircle(0,0,95,p);
+        }
+        if(!reduced)sparks(c,sceneT);
+        c.restore();
+        // Title is stamped in two phases, with an extruded shadow and light sweep.
+        float titleIn=smooth((sceneT-1.67f)/.65f), titleY=146+(1-titleIn)*16;
+        text(c,"STEEL FRONT",0,titleY+3,55,title,alpha(0xff030609,titleIn),5.8f);
+        text(c,"STEEL FRONT",0,titleY,55,title,alpha(0xffdde4e6,titleIn),5.8f);
+        float sw=clamp((sceneT-2.34f)/.82f);
+        if(sw>0&&sw<1&&!reduced){
+            c.save();c.clipRect(-330+sw*570,titleY-55,-275+sw*570,titleY+6);
+            text(c,"STEEL FRONT",0,titleY,55,title,0xfff6d398,5.8f);c.restore();
+        }
+        float sub=smooth((sceneT-2.12f)/.53f);
+        line(c,-171*sub,160,171*sub,160,alpha(GOLD,.8f*sub),1);
+        text(c,"F O R G E D   I N   S T E E L",0,180,11,mono,alpha(0xffaeb9bf,sub),.8f);
+        // Real readiness, never a fake numeric loading percentage.
+        String status=ready?"GARAGE READY  /  TAP TO ENTER":slow?"STILL INITIALIZING GARAGE...":"INITIALIZING GARAGE";
+        text(c,status,0,hh-19,10,mono,0xffa2b0b8,.9f);
+        float by=hh-36;
+        line(c,-99,by,99,by,0xff28343d,2);
+        if(ready)line(c,-99,by,99,by,GOLD,2);
+        else {
+            float travel=reduced?.5f:(float)((Math.sin(t*2.8)+1)*.5);
+            float x=-99+travel*147;line(c,x,by,x+51,by,GOLD,2);
+        }
+        c.restoreToCount(outer);
+        // Stop expensive full-rate drawing after the cinematic while loading.
+        if(!completed&&isShown()){
+            if(fadeStart>=0||(!reduced&&t<DURATION))postInvalidateOnAnimation();
+            else postInvalidateDelayed(100);
+        }
+    }
+    @Override public boolean onTouchEvent(MotionEvent e){
         if(e.getAction()==MotionEvent.ACTION_UP){performClick();if(ready)reveal();}
         return true;
     }
