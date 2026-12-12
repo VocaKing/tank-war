@@ -2,3 +2,10 @@ node_modules
 dist
 *.zip
 logs/
+
+android/.gradle/
+android/**/build/
+android/local.properties
+android/.idea/
+*.jks
+*.keystore

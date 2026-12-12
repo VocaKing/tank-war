@@ -1,0 +1,59 @@
+name: Steel Front Android APK
+on:
+  push:
+    branches: ['android/offline-v1']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: steel-front-android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Build exact web snapshot
+        run: |
+          npm ci
+          npm run build
+          node android/verify-web-assets.mjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Android SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Compile installable debug APK
+        run: gradle -p android --no-daemon :app:assembleDebug
+      - name: Verify APK assets and signature
+        run: |
+          python3 - <<'PY'
+          import pathlib, zipfile, hashlib
+          apk=pathlib.Path('android/app/build/outputs/apk/debug/app-debug.apk')
+          with zipfile.ZipFile(apk) as z:
+              count=0
+              for f in pathlib.Path('dist').rglob('*'):
+                  if not f.is_file(): continue
+                  rel=f.relative_to('dist').as_posix()
+                  assert hashlib.sha256(z.read('assets/web/'+rel)).digest()==hashlib.sha256(f.read_bytes()).digest(), rel
+                  count+=1
+              print('APK contains all',count,'Vite output files byte-for-byte')
+          print('APK size:',apk.stat().st_size)
+          PY
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose android/app/build/outputs/apk/debug/app-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk SteelFront-Android-preview.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SteelFront-Android-preview
+          path: SteelFront-Android-preview.apk
+          if-no-files-found: error

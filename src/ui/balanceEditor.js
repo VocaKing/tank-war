@@ -43,10 +43,15 @@ $('compare').onclick=()=>{compare=!compare;render()};
 function saveDraft(){try{const cfg=diff(STOCK_TANKS,draft);saveLocal(cfg,STOCK_TANKS);dirty=false;$('save').textContent='保存并应用';status('已保存 '+Object.keys(cfg.tanks).length+' 辆坦克的自定义配置。返回车库即可加载。','ok');return true;}catch(e){status(e.message,'error');return false;}}
 $('save').onclick=saveDraft;
 $('save-return').onclick=()=>{if(saveDraft())location.assign(new URL('./',location.href).href);};
-$('export').onclick=()=>{try{const cfg=diff(STOCK_TANKS,draft);const url=URL.createObjectURL(new Blob([JSON.stringify(cfg,null,2)+'\n'],{type:'application/json'}));const a=make('a');a.href=url;a.download='balanceDefaults.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status('已导出配置。可备份、分享或替换仓库默认文件。','ok');}catch(e){status(e.message,'error');}};
+$('export').onclick=()=>{try{const cfg=diff(STOCK_TANKS,draft);if(window.SteelFrontAndroid){window.SteelFrontAndroid.saveBalance(JSON.stringify(cfg,null,2)+'\n');return;}const url=URL.createObjectURL(new Blob([JSON.stringify(cfg,null,2)+'\n'],{type:'application/json'}));const a=make('a');a.href=url;a.download='balanceDefaults.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status('已导出配置。可备份、分享或替换仓库默认文件。','ok');}catch(e){status(e.message,'error');}};
 $('import').onclick=()=>$('file').click();
 $('file').onchange=async()=>{try{const f=$('file').files[0];if(!f)return;if(f.size>1000000)throw Error('配置文件过大');const config=validate(JSON.parse(await f.text()),STOCK_TANKS);draft=effective(STOCK_TANKS,config);changed();render();status('配置已导入预览，点击保存并应用后才会影响游戏。','ok');}catch(e){status(e.message,'error')}finally{$('file').value=''}};
 $('restore').onclick=()=>{if(!confirm('移除本地自定义配置并恢复发布版数值？'))return;try{localStorage.removeItem(STORAGE_KEY);draft=clone(PUBLISHED_TANKS);dirty=false;$('save').textContent='保存并应用';render();status('已恢复发布版，车库会同步更新。','ok');}catch(e){status(e.message,'error');}};
 addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 addEventListener('storage',e=>{if(e.key===STORAGE_KEY)status('另一标签页改变了配置。如需其最新值，请先备份未保存修改再刷新本页。');});
 status(BALANCE_STATUS.error?'部分配置读取失败，已回退至有效数值：'+BALANCE_STATUS.error:BALANCE_STATUS.source==='local'?'已加载本地自定义配置。':'当前使用发布版默认数值。',BALANCE_STATUS.error?'error':'');render();
+
+if (window.SteelFrontAndroid) window.addEventListener('steel-front-export', event => {
+  const result = event.detail;
+  status(result === 'saved' ? '配置已保存至所选文件。' : result === 'cancelled' ? '已取消导出。' : '保存失败，请重试。', result === 'error' ? 'error' : 'ok');
+});

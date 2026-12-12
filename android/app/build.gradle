@@ -1,0 +1,38 @@
+plugins {
+    id 'com.android.application'
+}
+android {
+    namespace 'com.vocaking.steelfront'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.vocaking.steelfront'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0-android-preview'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets {
+        main.assets.srcDir(layout.buildDirectory.dir('generated/gameAssets'))
+    }
+    buildTypes {
+        release { minifyEnabled false }
+    }
+}
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
+def gameDist = rootProject.file('../dist')
+def syncGameAssets = tasks.register('syncGameAssets', Sync) {
+    from(gameDist)
+    into(layout.buildDirectory.dir('generated/gameAssets/web'))
+    doFirst {
+        if (!new File(gameDist, 'index.html').isFile() || !new File(gameDist, 'balance.html').isFile()) {
+            throw new GradleException('Build the full web game first: npm ci && npm run build, from repository root.')
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn(syncGameAssets) }

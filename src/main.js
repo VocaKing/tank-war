@@ -34,6 +34,20 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9; renderer.outputColorSpace = THREE.SRGBColorSpace;
 setMaxAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 const audio = new Audio();
+if (window.SteelFrontAndroid) {
+  window.__steelFrontAndroidLifecycle = active => {
+    if (!active) {
+      const battle = window.__game;
+      if (battle && !battle.ended && !battle.paused) battle.setPaused(true);
+      battle?.touch?.clear();
+      if (audio.ctx?.state === 'running') audio.ctx.suspend().catch(() => {});
+    } else if (audio.ctx?.state === 'suspended') audio.resume();
+  };
+  document.addEventListener('visibilitychange', () => {
+    window.__steelFrontAndroidLifecycle(!document.hidden);
+  });
+}
+
 const garage = new Garage(renderer); garage.resize(innerWidth, innerHeight);
 let game = null; let mode = 'menu';
 const loading = document.createElement('div'); loading.className = 'loading'; loading.innerHTML = '<div><h2>Generating battlefield…</h2><p>Sculpting 1.4 km of terrain, planting forests, building villages</p><div class="spin"></div></div>'; ui.appendChild(loading);

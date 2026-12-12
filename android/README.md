@@ -1,0 +1,38 @@
+# Steel Front Android — offline preview V1
+
+## Scope
+Built from main snapshot b3c0c78780f530900e9fcd1c5dd0406c317460ae. It bundles the complete Vite distribution,
+not the live website. Existing Three.js rendering, Rapier WASM physics, touch
+controls, garage, NPC battle and balance configuration remain the source of truth.
+The app serves the same /tank-war/ base on the local HTTPS WebViewAssetLoader host.
+No INTERNET permission. Navigation and network requests outside the bundled
+origin are denied. Existing browser localStorage is NOT migrated automatically.
+
+## Build
+GitHub Actions "Steel Front Android APK" builds a debug-signed APK on branch
+android/offline-v1 and verifies every file in dist is byte-identical inside it.
+Download the workflow artifact and extract the APK. Sideload with Android's
+installation prompt. No Android Studio needed for installing the APK.
+
+For local development: Node 22, JDK 17, Android SDK 35, Gradle 8.11.1.
+At repository root: npm ci && npm run build && node android/verify-web-assets.mjs
+Then: gradle -p android :app:assembleDebug
+Open android/ in Android Studio to inspect the native project; build dist first.
+Gradle distribution can be installed separately; no binary wrapper is included.
+
+## Preview limitations / acceptance
+- Android 8+ minimum (API 26), GLES 3 capability required; updated Android System
+  WebView and hardware acceleration needed. WebGL2 support is device-dependent.
+- This is an offline hybrid app, NOT a C++/Vulkan rewrite.
+- Landscape-only, default Low graphics follows existing mobile settings.
+- Backgrounding requests a battle pause; resume requires manual unpause.
+- Balance import/export uses Android's system document picker. Other browser
+  profiles must export/import JSON manually.
+- First build is a debug-signed preview. CI debug signing keys can differ between
+  runs; uninstall/reinstall may erase app settings. A stable private release key
+  is needed for update continuity and distribution. Never commit signing secrets.
+- Device QA is required: cold start in airplane mode, all three maps and all 47
+  garage entries, both thumb inputs, scope, skills, audio, balance file round trip,
+  rotation, screen lock/background/return, 15-minute performance and memory soak.
+- No live web deployment or original gameplay change beyond Android-only lifecycle
+  and export hooks. This branch is not merged.
