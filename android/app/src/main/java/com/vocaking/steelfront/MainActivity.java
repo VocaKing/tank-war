@@ -61,6 +61,17 @@ public final class MainActivity extends Activity {
         web = new WebView(this);
         web.setBackgroundColor(Color.BLACK);
         setContentView(web);
+        if (Build.VERSION.SDK_INT >= 28) {
+            web.setOnApplyWindowInsetsListener((v, insets) -> {
+                android.view.DisplayCutout cutout = insets.getDisplayCutout();
+                v.setPadding(cutout == null ? 0 : cutout.getSafeInsetLeft(),
+                    cutout == null ? 0 : cutout.getSafeInsetTop(),
+                    cutout == null ? 0 : cutout.getSafeInsetRight(),
+                    cutout == null ? 0 : cutout.getSafeInsetBottom());
+                return insets;
+            });
+            web.requestApplyInsets();
+        }
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -77,7 +88,7 @@ public final class MainActivity extends Activity {
         s.setSupportMultipleWindows(false);
         s.setTextZoom(100);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
+        WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0);
 
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
             .setDomain(HOST).addPathHandler(PREFIX, this::localAsset).build();
