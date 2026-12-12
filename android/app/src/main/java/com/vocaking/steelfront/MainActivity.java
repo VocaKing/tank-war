@@ -43,11 +43,14 @@ public final class MainActivity extends Activity {
     private WebView web;
     private ForgeIntroView intro;
     private FrameLayout root;
+    private UpdateManager updates;
+    private boolean checkedAtStartup;
     private ValueCallback<Uri[]> chooser;
     private byte[] pendingExport;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        updates = new UpdateManager(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         // Keep the game away from display cutouts; immersive system bars can be
         // revealed by the standard edge gesture.
@@ -74,6 +77,10 @@ public final class MainActivity extends Activity {
             if (intro != currentIntro) return;
             root.removeView(currentIntro);
             intro = null;
+            if (currentIntro.isReady() && !checkedAtStartup) {
+                checkedAtStartup = true;
+                updates.check(false);
+            }
         });
         currentIntro.postDelayed(() -> {
             if (intro != currentIntro || currentIntro.isReady() || isFinishing()) return;
@@ -205,6 +212,9 @@ public final class MainActivity extends Activity {
     private final class LocalBridge {
         private final WebView owner;
         LocalBridge(WebView owner) { this.owner = owner; }
+        @JavascriptInterface public void checkForUpdates() {
+            runOnUiThread(() -> { if (web == owner && intro == null) updates.check(true); });
+        }
         @JavascriptInterface public void garageReady() {
             runOnUiThread(() -> { if (web == owner && intro != null) intro.markReady(); });
         }
@@ -229,6 +239,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == UpdateManager.INSTALL_PERMISSION) { updates.permissionReturned(); return; }
         if (request == OPEN_JSON) {
             ValueCallback<Uri[]> callback = chooser;
             chooser = null;
@@ -286,6 +297,7 @@ public final class MainActivity extends Activity {
         super.onResume(); if (web != null) { web.onResume(); web.evaluateJavascript("window.__steelFrontAndroidLifecycle?.(true)",null); } immersive();
     }
     @Override protected void onDestroy() {
+        if (updates != null) updates.close();
         if (chooser != null) { chooser.onReceiveValue(null); chooser = null; }
         if (intro != null) { intro.setCompletion(null); intro = null; }
         if (web != null) { web.removeJavascriptInterface("SteelFrontAndroid"); web.destroy(); web = null; }

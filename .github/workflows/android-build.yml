@@ -4,7 +4,7 @@ on:
     branches: ['android/offline-v1']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: steel-front-android-${{ github.ref }}
   cancel-in-progress: true
@@ -62,3 +62,43 @@ jobs:
           name: SteelFront-Android-preview
           path: SteelFront-Android-preview.apk
           if-no-files-found: error
+
+      - name: Publish permanent-key release (only when signing secrets are configured)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SF_KEY_B64: ${{ secrets.SF_ANDROID_KEYSTORE_B64 }}
+          SF_STORE_PASS: ${{ secrets.SF_ANDROID_STORE_PASSWORD }}
+          SF_KEY_PASS: ${{ secrets.SF_ANDROID_KEY_PASSWORD }}
+          SF_KEY_ALIAS: ${{ secrets.SF_ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$SF_KEY_B64" ] || [ -z "$SF_STORE_PASS" ] || [ -z "$SF_KEY_PASS" ] || [ -z "$SF_KEY_ALIAS" ]; then
+            echo 'Permanent signing key not configured; debug artifact only.'
+            exit 0
+          fi
+          set -euo pipefail
+          test "$GITHUB_REF" = 'refs/heads/android/offline-v1'
+          code=$(awk '/^[[:space:]]*versionCode [0-9]+/ {print $2; exit}' android/app/build.gradle)
+          name=$(awk -F"'" '/^[[:space:]]*versionName / {print $2; exit}' android/app/build.gradle)
+          [[ "$code" =~ ^[1-9][0-9]*$ ]]
+          tag="android-v$code"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists. Increment versionCode before publishing."
+            exit 1
+          fi
+          key="$RUNNER_TEMP/steel-front-signing.jks"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$SF_KEY_B64" | base64 -d > "$key"
+          chmod 600 "$key"
+          gradle -p android --no-daemon :app:assembleRelease
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/zipalign" -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/steel-aligned.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$SF_KEY_ALIAS" --ks-pass env:SF_STORE_PASS --key-pass env:SF_KEY_PASS --out SteelFront-Android.apk "$RUNNER_TEMP/steel-aligned.apk"
+          "$tools/apksigner" verify --verbose SteelFront-Android.apk
+          python3 - <<'PY'
+          import pathlib,zipfile,hashlib
+          with zipfile.ZipFile('SteelFront-Android.apk') as z:
+              for f in pathlib.Path('dist').rglob('*'):
+                  if f.is_file():
+                      assert hashlib.sha256(z.read('assets/web/'+f.relative_to('dist').as_posix())).digest()==hashlib.sha256(f.read_bytes()).digest(),f
+          PY
+          gh release create "$tag" SteelFront-Android.apk --target "$GITHUB_SHA" --title "Steel Front $name" --notes "$(git log -1 --format=%s)" --prerelease --latest=false

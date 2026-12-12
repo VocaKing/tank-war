@@ -5,8 +5,7 @@ Built from main snapshot b3c0c78780f530900e9fcd1c5dd0406c317460ae. It bundles th
 not the live website. Existing Three.js rendering, Rapier WASM physics, touch
 controls, garage, NPC battle and balance configuration remain the source of truth.
 The app serves the same /tank-war/ base on the local HTTPS WebViewAssetLoader host.
-No INTERNET permission. Navigation and network requests outside the bundled
-origin are denied. Existing browser localStorage is NOT migrated automatically.
+The native updater uses INTERNET permission for GitHub release metadata and APK downloads. Gameplay remains offline; WebView navigation and resource requests outside the bundled origin are denied. Existing browser localStorage is NOT migrated automatically.
 
 ## Build
 GitHub Actions "Steel Front Android APK" builds a debug-signed APK on branch
@@ -70,3 +69,23 @@ Fire-ring linkage is enabled by default for whole-group move/scale; uncheck to
 adjust individually. Save persists normalized positions and scales locally;
 Cancel discards changes; Default restores defaults when saved. Layout clamps
 to the visible viewport. Original desktop bindings and gameplay unchanged.
+
+## Preview.5 — native update channel
+The app checks once after the garage loads and offers a manual Check for Updates
+button. Only VocaKing/tank-war public releases tagged android-v<versionCode>
+and containing SteelFront-Android.apk with a SHA-256 digest are eligible.
+Download is user-approved, cancellable, bounded, restricted to HTTPS GitHub
+release hosts, and verified for exact size, SHA-256, package name, version,
+and matching installed signing certificate before Android's installer opens.
+No silent installation. No connection is required to play.
+The automatic signed-release publishing step is inactive until repository
+Actions secrets SF_ANDROID_KEYSTORE_B64, SF_ANDROID_STORE_PASSWORD,
+SF_ANDROID_KEY_PASSWORD and SF_ANDROID_KEY_ALIAS are configured by the owner.
+Keep a secure backup of the key; never commit it. Debug builds do not share a
+reliable signing key. Install the permanent-key edition once (uninstall the
+old preview if signatures differ, which erases local data; export balance
+first). Each future release must increment versionCode. Public download:
+https://github.com/VocaKing/tank-war/releases/download/android-v<versionCode>/SteelFront-Android.apk
+The signed channel and real-device installation flow require testing after
+the key is configured. This is full APK replacement, not differential asset
+patching or Google Play's in-app update API.

@@ -73,6 +73,7 @@ if (mobile) { if (!localStorage.getItem('tw_mobile_q_init')) { menu.quality='low
  const back=document.createElement('button');back.className='mobile-inspect-back';back.textContent='返回车库';back.hidden=true;ui.append(back);
  const layoutButton=document.createElement('button');layoutButton.className='mobile-inspect mobile-layout-button';layoutButton.textContent='自定义战斗按键 / Controls';menu.root.append(layoutButton);
  layoutButton.onclick=()=>{if(mode!=='menu')return;menu.show(false);openTouchLayoutEditor(ui,()=>menu.show(true));};
+ if(window.SteelFrontAndroid?.checkForUpdates){const update=document.createElement('button');update.className='mobile-inspect';update.textContent='检查更新 / Check for Updates';menu.root.append(update);update.onclick=()=>{if(mode==='menu')window.SteelFrontAndroid.checkForUpdates();};}
  inspect.onclick=()=>{menu.show(false);back.hidden=false;};
  back.onclick=()=>{back.hidden=true;menu.show(true);};
  }
