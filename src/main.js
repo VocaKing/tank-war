@@ -16,6 +16,8 @@ import { openGraphicsPanel } from './ui/graphicsSettings.js';
 import { detectGpuTier } from './render/gpuTier.js';
 import './ui/mobile.css';
 import { openTouchLayoutEditor } from './ui/touchLayoutEditor.js';
+import { mountMobileGarage } from './ui/mobileGarage.js';
+import './ui/showroom.css';
 
 const canvas = document.getElementById('gl'); const ui = document.getElementById('ui');
 const params = new URLSearchParams(location.search);
@@ -71,17 +73,15 @@ addEventListener('pageshow', syncGarageBalance);
 const requestedTank = params.get('tank');
 const tankId = Object.prototype.hasOwnProperty.call(TANK_BY_ID, requestedTank) ? requestedTank : null;
 if (tankId && !params.has('autostart')) menu.select(tankId);
-if (mobile) { if (!localStorage.getItem('tw_mobile_q_init')) { menu.quality='medium'; menu.root.querySelector('#m-q').value='medium'; localStorage.setItem('tw_q','medium'); localStorage.setItem('tw_mobile_q_init','1'); } const hint=document.createElement('div');hint.className='mobile-garage-hint';hint.textContent='手机版 v2 · 滑动查看全部功能 · 战斗建议横屏';menu.root.prepend(hint);
- const inspect=document.createElement('button');inspect.className='mobile-inspect';inspect.textContent='全屏查看 3D 模型';menu.root.append(inspect);
- const back=document.createElement('button');back.className='mobile-inspect-back';back.textContent='返回车库';back.hidden=true;ui.append(back);
- const graphicsButton=document.createElement('button');graphicsButton.className='mobile-inspect mobile-graphics-button';graphicsButton.textContent='画质设置 / Graphics settings';menu.root.append(graphicsButton);
- graphicsButton.onclick=()=>{if(mode!=='menu')return;menu.show(false);openGraphicsPanel(ui,{quality:menu.quality,settings:mobileGraphics,maxDimension:Math.min(renderer.capabilities.maxTextureSize,renderer.getContext().getParameter(renderer.getContext().MAX_RENDERBUFFER_SIZE)),onSave:(quality,settings)=>{saveGraphics(settings);mobileGraphics=settings;menu.quality=quality;localStorage.setItem('tw_q',quality);menu.root.querySelector('#m-q').value=quality;resizeRenderer('menu');garage.resize(innerWidth,innerHeight);},onClose:()=>menu.show(true)});};
- const layoutButton=document.createElement('button');layoutButton.className='mobile-inspect mobile-layout-button';layoutButton.textContent='自定义战斗按键 / Controls';menu.root.append(layoutButton);
- layoutButton.onclick=()=>{if(mode!=='menu')return;menu.show(false);openTouchLayoutEditor(ui,()=>menu.show(true));};
- if(window.SteelFrontAndroid?.checkForUpdates){const update=document.createElement('button');update.className='mobile-inspect';update.textContent='检查更新 / Check for Updates';menu.root.append(update);update.onclick=()=>{if(mode==='menu')window.SteelFrontAndroid.checkForUpdates();};}
- inspect.onclick=()=>{menu.show(false);back.hidden=false;};
- back.onclick=()=>{back.hidden=true;menu.show(true);};
- }
+if (mobile) {
+ if (!localStorage.getItem('tw_mobile_q_init')) { menu.quality='medium'; menu.root.querySelector('#m-q').value='medium'; localStorage.setItem('tw_q','medium'); localStorage.setItem('tw_mobile_q_init','1'); }
+ mountMobileGarage(menu,garage,{
+  graphics:()=>{if(mode!=='menu')return;menu.show(false);openGraphicsPanel(ui,{quality:menu.quality,settings:mobileGraphics,maxDimension:Math.min(renderer.capabilities.maxTextureSize,renderer.getContext().getParameter(renderer.getContext().MAX_RENDERBUFFER_SIZE)),onSave:(quality,settings)=>{saveGraphics(settings);mobileGraphics=settings;menu.quality=quality;localStorage.setItem('tw_q',quality);menu.root.querySelector('#m-q').value=quality;resizeRenderer('menu');garage.resize(innerWidth,innerHeight);},onClose:()=>{menu.show(true);garage.resize(innerWidth,innerHeight);}});},
+  controls:()=>{if(mode!=='menu')return;menu.show(false);openTouchLayoutEditor(ui,()=>{menu.show(true);garage.resize(innerWidth,innerHeight);});},
+  update:window.SteelFrontAndroid?.checkForUpdates?()=>{if(mode==='menu')window.SteelFrontAndroid.checkForUpdates();}:null
+ });
+}
+
 async function openBalance() {
   if (mode !== 'menu') return;
   mode = 'balance';

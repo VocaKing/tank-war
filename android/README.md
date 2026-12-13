@@ -102,3 +102,15 @@ High scene detail uses the existing richer vegetation/terrain world generation
 Resolution and render cap apply to the garage; world settings apply to the next
 battle. FPS cap throttles rendering, not simulation. No claim of a measured FPS
 or device performance; test on real hardware. No assets removed.
+
+## Preview.7 — showroom-first mobile garage
+The mobile main screen now exposes the live 3D canvas by default. Compact
+header, selected vehicle identity and three key stats, four navigation
+buttons, and a single deploy action. Vehicle library (search and tier
+filter), full stats and skills, settings, original ammo/loadout, armor view,
+balance editor, graphics, control layout and update checker remain accessible.
+The vehicle camera frames the actual model bounding envelope in the free
+viewport, and full-screen inspection has a separate return button. The garage
+uses an industrial environment, slow auto-orbit until drag, and retains the
+original detailed vehicle assets. Native Back closes drawers and dialogs.
+No battle mechanics or desktop layout changes intended.

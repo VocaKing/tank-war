@@ -101,7 +101,7 @@ export class Menu {
         <div class="mapacts"><button id="m-map-back">返回</button><button id="m-map-go" class="battle">确认出战 / Deploy</button></div></div>`;
       o.querySelectorAll('.mcard').forEach((b) => (b.onclick = () => { this.selectMap(b.dataset.id); draw(); }));
       o.querySelector('#m-map-back').onclick = () => this.showMapSelect(false);
-      o.querySelector('#m-map-go').onclick = () => this.onStart({ tankId: this.tank, mapId: this.map, quality: this.quality, loadout: this.loadout(), items: this.items(), aimAssist: localStorage.getItem('tw_aa') !== '0' });
+      o.querySelector('#m-map-go').onclick = () => { this.showMapSelect(false); this.onStart({ tankId: this.tank, mapId: this.map, quality: this.quality, loadout: this.loadout(), items: this.items(), aimAssist: localStorage.getItem('tw_aa') !== '0' }); };
     };
     draw(); o.style.display = 'flex';
   }
