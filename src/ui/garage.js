@@ -61,7 +61,9 @@ export class Garage {
       const sill=add(Math.sin(a)*15.65,.75,Math.cos(a)*15.65,7.6,.065,.1,warmMat);sill.rotation.y=a;
     }
     // Camera orbits at radius 18, so walls must not occlude the foreground.
-    this.scene.children.filter(m=>m.isMesh&&[wallMat,ribMat,stripMat,warmMat].includes(m.material)).forEach(m=>{m.position.x*=2.1;m.position.z*=2.1;});
+    this.hangarWalls=this.scene.children.filter(m=>m.isMesh&&[wallMat,ribMat,stripMat,warmMat].includes(m.material));
+    // Hide the foreground half of the hangar instead of letting it occlude the model when the orbit pulls back.
+    this.hangarWalls.forEach(m=>{m.position.x*=1.65;m.position.z*=1.65;});
     const ring=new THREE.Mesh(new THREE.RingGeometry(5.85,5.9,96),warmMat);ring.rotation.x=-Math.PI/2;ring.position.y=.012;this.scene.add(ring);
   }
   setShowroomStage(stage,full=false){this.showroomStage=stage;this.showroomFull=full;this.resize(this.width||innerWidth,this.height||innerHeight);}
@@ -75,7 +77,8 @@ export class Garage {
     const dz=Math.max(Math.abs(box.min.z-ORBIT_TARGET.z),Math.abs(box.max.z-ORBIT_TARGET.z));
     const dy=Math.max(Math.abs(box.min.y-ORBIT_TARGET.y),Math.abs(box.max.y-ORBIT_TARGET.y));
     const radius=Math.hypot(dx,dz)*1.10;
-    this.previewBounds={radius:Math.max(3.8,radius),vertical:Math.max(2.0,dy+radius*.54)};
+    // Maximum permitted orbit elevation is atan(4.9*2.4/18), so reserve vertical extent for the full model.
+    this.previewBounds={radius:Math.max(3.8,radius),vertical:Math.max(2.0,dy+radius*.55)};
     this.resize(this.width||innerWidth,this.height||innerHeight);
   }
   _bindDrag() {
@@ -192,10 +195,11 @@ export class Garage {
       Math.cos(this.angle) * ORBIT_RADIUS,
     ).multiplyScalar(setback).add(ORBIT_TARGET);
     this.camera.lookAt(ORBIT_TARGET);
+    if(this.hangarWalls){const sx=Math.sin(this.angle),sz=Math.cos(this.angle);for(const m of this.hangarWalls)m.visible=m.position.x*sx+m.position.z*sz<-2;}
     const distance = Math.hypot(ORBIT_RADIUS, rise) * setback;
     this.scene.fog.near = distance;
     this.scene.fog.far = distance + 27;
-    if (this.armorMode) updateArmorPreview(this.current);
+    if (this.armorMode && this.current) updateArmorPreview(this.current);
     this.renderer.render(this.scene, this.camera);
   }
 }
